@@ -1,0 +1,53 @@
+// Server-only LLM helper. Configure in .env:
+//   LLM_PROVIDER=anthropic (default) | openai        LLM_MODEL=...      LLM_API_KEY=...
+//   LLM_BASE_URL=...  (optional, any OpenAI-compatible server when LLM_PROVIDER=openai)
+function parseJson(text) {
+  const cleaned = String(text).replace(/```json|```/g, "").trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf("{");
+    const end = cleaned.lastIndexOf("}");
+    if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
+    throw new Error("The AI response was not valid JSON.");
+  }
+}
+
+export async function invokeLLM({ prompt, response_json_schema }) {
+  const provider = (process.env.LLM_PROVIDER || "anthropic").toLowerCase();
+  const key = process.env.LLM_API_KEY || process.env.ANTHROPIC_API_KEY || process.env.OPENAI_API_KEY;
+  if (!key) throw Object.assign(new Error("AI is not configured: set LLM_API_KEY in your .env file."), { status: 500 });
+  const full = response_json_schema
+    ? `${prompt}\n\nRespond with ONLY valid JSON (no markdown, no commentary) that matches this JSON schema:\n${JSON.stringify(response_json_schema)}`
+    : prompt;
+
+  let text;
+  if (provider === "openai") {
+    const res = await fetch(`${process.env.LLM_BASE_URL || "https://api.openai.com/v1"}/chat/completions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
+      body: JSON.stringify({
+        model: process.env.LLM_MODEL || "gpt-4o-mini",
+        messages: [{ role: "user", content: full }],
+        ...(response_json_schema ? { response_format: { type: "json_object" } } : {}),
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error?.message || "LLM request failed");
+    text = body.choices?.[0]?.message?.content ?? "";
+  } else {
+    const res = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01" },
+      body: JSON.stringify({
+        model: process.env.LLM_MODEL || "claude-sonnet-5-5",
+        max_tokens: 4096,
+        messages: [{ role: "user", content: full }],
+      }),
+    });
+    const body = await res.json();
+    if (!res.ok) throw new Error(body?.error?.message || "LLM request failed");
+    text = (body.content || []).map((b) => b.text || "").join("");
+  }
+  return response_json_schema ? parseJson(text) : text;
+}
