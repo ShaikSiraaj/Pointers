@@ -1,0 +1,217 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 0 0% 100%;
+    --foreground: 222 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 222 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 222 47% 11%;
+    --primary: 243 72% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 33% 96%;
+    --secondary-foreground: 222 47% 11%;
+    --muted: 220 30% 97%;
+    --muted-foreground: 220 12% 43%;
+    --accent: 174 68% 38%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 22% 92%;
+    --input: 220 22% 90%;
+    --ring: 243 72% 56%;
+    --chart-1: 243 72% 60%;
+    --chart-2: 174 68% 40%;
+    --chart-3: 38 92% 55%;
+    --chart-4: 0 72% 58%;
+    --chart-5: 220 14% 62%;
+    --radius: 0.75rem;
+    --font-heading: "Sora", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Inter", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Sora", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sidebar-background: 225 47% 11%;
+    --sidebar-foreground: 215 25% 88%;
+    --sidebar-primary: 240 84% 74%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 228 40% 19%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 226 32% 20%;
+    --sidebar-ring: 240 84% 74%;
+  }
+
+  .dark {
+    --background: 224 45% 6%;
+    --foreground: 210 30% 96%;
+    --card: 224 38% 9%;
+    --card-foreground: 210 30% 96%;
+    --popover: 224 38% 10%;
+    --popover-foreground: 210 30% 96%;
+    --primary: 240 84% 72%;
+    --primary-foreground: 224 47% 8%;
+    --secondary: 224 30% 14%;
+    --secondary-foreground: 210 30% 96%;
+    --muted: 224 28% 13%;
+    --muted-foreground: 218 16% 66%;
+    --accent: 172 62% 46%;
+    --accent-foreground: 224 47% 8%;
+    --destructive: 0 65% 56%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 224 26% 18%;
+    --input: 224 26% 18%;
+    --ring: 240 84% 72%;
+    --chart-1: 240 84% 72%;
+    --chart-2: 172 62% 48%;
+    --chart-3: 38 92% 60%;
+    --chart-4: 0 70% 62%;
+    --chart-5: 218 16% 62%;
+    --sidebar-background: 228 45% 8%;
+    --sidebar-foreground: 215 25% 86%;
+    --sidebar-primary: 240 84% 76%;
+    --sidebar-primary-foreground: 228 45% 8%;
+    --sidebar-accent: 228 36% 15%;
+    --sidebar-accent-foreground: 0 0% 100%;
+    --sidebar-border: 228 30% 16%;
+    --sidebar-ring: 240 84% 76%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background text-foreground font-body antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5 {
+    @apply font-heading tracking-tight;
+    text-wrap: balance;
+  }
+
+  select {
+    @apply h-9 w-full cursor-pointer appearance-none rounded-lg border border-input bg-background pl-3 pr-8 text-xs text-foreground shadow-sm transition-colors;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.6rem center;
+    background-size: 12px 12px;
+  }
+
+  select:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px hsl(var(--ring) / 0.25);
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.18);
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: hsl(var(--border));
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.45);
+    background-clip: content-box;
+  }
+}
+
+@layer utilities {
+  .hero-grid {
+    background-image: linear-gradient(to right, hsl(var(--border) / 0.55) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.55) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 40%, transparent 100%);
+  }
+
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--sidebar-border)) transparent;
+  }
+
+  .card-surface {
+    @apply rounded-xl border border-border bg-card shadow-card;
+  }
+
+  .panel-gradient {
+    background-image: radial-gradient(120% 120% at 0% 0%, hsl(var(--primary) / 0.07), transparent 55%);
+  }
+
+  .kpi-shine::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    background: radial-gradient(120% 100% at 100% 0%, hsl(var(--primary) / 0.12), transparent 60%);
+  }
+
+  .sidebar-glow-top {
+    background-image: radial-gradient(140% 70% at 0% 0%, hsl(var(--sidebar-primary) / 0.22), transparent 58%);
+  }
+
+  .sidebar-glow-bottom {
+    background-image: radial-gradient(100% 100% at 50% 100%, hsl(var(--accent) / 0.12), transparent 70%);
+  }
+
+  .kpi-shine:hover::after {
+    opacity: 1;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-rise {
+  animation: rise 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fade-in {
+  animation: fade-in 0.35s ease both;
+}
