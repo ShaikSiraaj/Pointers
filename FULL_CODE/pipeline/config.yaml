@@ -1,4 +1,0 @@
-
-data_dir: ../db
-models_dir: ../models
-seed: 42
