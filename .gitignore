@@ -57,3 +57,8 @@ Thumbs.db
 
 # Local screen recordings
 *.mp4
+
+# Feedback360 generated output and local exports
+/.output/
+/.tanstack/
+/data-export/
