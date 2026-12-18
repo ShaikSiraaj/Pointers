@@ -315,10 +315,10 @@ Ticket statuses: `Open`, `Assigned`, `In Progress`, `Resolved`, `Verified`, `Clo
 | --- | --- | --- | --- |
 | `updateProfile` | POST | Signed-in | Update own name, title, phone |
 | `createOrganization` / `switchOrganization` | POST | Signed-in | Create an organisation (creator becomes `org_admin`) or switch the active one |
-| `saveSettings` | POST | `org_admin` | Priority weights and thresholds, SLA, retention, emerging multiplier, escalation config, AI provider |
+| `saveSettings` | POST | `org_admin` | Organization configuration, scoring, escalation and encrypted default member password |
 | `saveDepartment` | POST | `org_admin` | Create or edit a department |
 | `saveCategory` / `deleteCategory` | POST | `org_admin` | Manage issue categories (department, minimum severity, resolution and escalation hours, sensitivity) |
-| `saveMember` / `removeMember` | POST | `org_admin` | Manage members and roles (`org_admin`, `manager`, `department_owner`, `submitter`) |
+| `saveMember` / `removeMember` | POST | `org_admin` | Manage members and roles (`org_admin`, `manager`, `department_owner`, `submitter`). New members use the configured organization default password, or a unique cryptographically random password if none is set; existing accounts keep their passwords. |
 | `saveLocation` | POST | `org_admin`, `manager` | Manage locations (region, cluster, manager and escalation emails) |
 | `saveLocationDepartmentAssignment` | POST | `org_admin`, `manager` | Set primary and backup owner for a branch and department |
 | `saveFeedbackPoint` | POST | `org_admin`, `manager` | Create a QR feedback point (unique `public_code`) |
@@ -326,6 +326,8 @@ Ticket statuses: `Open`, `Assigned`, `In Progress`, `Resolved`, `Verified`, `Clo
 | `saveLocationDailyMetric` | POST | `org_admin`, `manager` | Record daily transaction counts for normalised rates |
 | `saveKnowledge` / `deleteKnowledge` | POST | `org_admin`, `manager` | Manage knowledge-base documents |
 | `seedDemo` / `resetDemo` | POST | Signed-in / `org_admin` | Load or clear demo data |
+
+Org admins can configure the default for new members in **Settings → Default password for new members**. That same password is assigned to each new account until the admin changes or clears it; clearing it restores unique random passwords. The password is encrypted at rest and is never included in workspace data. Members can change their own password in **Settings → Change your password** after logging in. The app does not email passwords, so admins must share the configured or generated login password through a secure channel.
 
 #### AI · `fns/ai.js`
 
@@ -575,7 +577,8 @@ Other rules worth knowing:
 ├── supabase/migrations/
 │   ├── 0001_schema.sql           Core tables, RLS, profile trigger, storage bucket
 │   ├── 0002_escalation.sql       Escalation columns and events
-│   └── 0003_assignment_intelligence.sql  Assignments, QR points, reviews, locks, rate limits
+│   ├── 0003_assignment_intelligence.sql  Assignments, QR points, reviews, locks, rate limits
+│   └── 0004_member_password.sql           Encrypted organization default member password
 ├── src/
 │   ├── start.js                  Global request and function middleware
 │   ├── router.jsx                Router + query client + SSR integration
@@ -621,8 +624,8 @@ Other rules worth knowing:
 
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor → New query**, and run in order:
-   `supabase/migrations/0001_schema.sql`, then `0002_escalation.sql`, then `0003_assignment_intelligence.sql`.
-   (If you already ran `0002`, run only `0003`.)
+   `supabase/migrations/0001_schema.sql`, then `0002_escalation.sql`, `0003_assignment_intelligence.sql`,
+   and `0004_member_password.sql`. Existing installations should run migrations they have not applied yet.
 3. **Project Settings → API**: copy the Project URL, the `anon` key and the `service_role` key.
 4. **Authentication → Providers → Email**: for quick local testing turn **Confirm email** off. If you keep it on, edit **Email Templates → Confirm signup** to include `{{ .Token }}` so people receive the 6-digit code the sign-up screen asks for.
 5. **Authentication → URL Configuration**: set Site URL to `http://localhost:3000` and add your production domain under Redirect URLs later.
@@ -668,6 +671,7 @@ Copy `feedback360.env.example` to `.env`.
 | `VITE_SUPABASE_ANON_KEY` | Yes | Browser | Public anon key (Auth and Storage only) |
 | `SUPABASE_URL` | Yes | Server | Same project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | **Server only** | Full database access. Never expose or commit it. Also used to hash IPs for rate limiting |
+| `MEMBER_PASSWORD_ENCRYPTION_KEY` | When using organization default passwords | **Server only** | Base64-encoded 32-byte encryption key; keep stable and secret so saved passwords remain decryptable |
 | `CRON_SECRET` | Yes for cron | **Server only** | Long random string that authorises `/api/cron/escalate` |
 | `LLM_PROVIDER` | No | Server | `anthropic` (default) or `openai` |
 | `LLM_API_KEY` | Yes for AI | **Server only** | Provider API key |
@@ -675,6 +679,14 @@ Copy `feedback360.env.example` to `.env`.
 | `LLM_BASE_URL` | No | Server | Only for `openai`; for example `https://api.groq.com/openai/v1` |
 
 Groq example: `LLM_PROVIDER=openai`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-120b`.
+
+Generate `MEMBER_PASSWORD_ENCRYPTION_KEY` with:
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Changing this key makes existing organization default passwords unreadable. Set the same secret in local and deployed server environments; it is never needed by the browser.
 
 ---
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
-import { AlarmClock, Brain, Building2, Database, Loader2, RefreshCw, ShieldCheck, UserRound, Zap } from "lucide-react";
+import { AlarmClock, Brain, Building2, Database, KeyRound, Loader2, RefreshCw, ShieldCheck, UserRound, Zap } from "lucide-react";
 import { toast } from "sonner";
 import PageHeader from "@/components/app/PageHeader";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { resetDemo, saveSettings, seedDemo, updateProfile } from "@/lib/fns/admi
 import { testMlConnection } from "@/lib/fns/ai";
 import { usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
 import { DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS } from "@/lib/taxonomy";
+import { updatePassword } from "@/lib/auth";
 
 export const Route = createFileRoute("/_authed/settings")({
   head: () => ({ meta: [{ title: "Settings · POINTERS" }] }),
@@ -39,6 +40,12 @@ function SettingsPage() {
   const { isAdmin } = usePermissions();
   const [profileForm, setProfileForm] = useState({ full_name: "", job_title: "", phone: "" });
   const [orgForm, setOrgForm] = useState({ name: "", city: "", address: "", contact_email: "", sla_hours: 48, retention_days: 730 });
+  const [memberPasswordForm, setMemberPasswordForm] = useState({
+    default_member_password: "",
+    clear_default_member_password: false,
+  });
+  const [hasDefaultMemberPassword, setHasDefaultMemberPassword] = useState(false);
+  const [accountPasswordForm, setAccountPasswordForm] = useState({ password: "", confirm: "" });
   const [weights, setWeights] = useState(DEFAULT_WEIGHTS);
   const [thresholds, setThresholds] = useState(DEFAULT_THRESHOLDS);
   const [ai, setAi] = useState({ ai_provider: "builtin", external_api_url: "" });
@@ -67,6 +74,8 @@ function SettingsPage() {
         sla_hours: org.sla_hours || 48,
         retention_days: org.retention_days || 730,
       });
+      setMemberPasswordForm({ default_member_password: "", clear_default_member_password: false });
+      setHasDefaultMemberPassword(Boolean(org.has_default_member_password));
       setWeights({ ...DEFAULT_WEIGHTS, ...(org.priority_weights || {}) });
       setThresholds({ ...DEFAULT_THRESHOLDS, ...(org.priority_thresholds || {}) });
       setAi({ ai_provider: org.ai_provider || "builtin", external_api_url: org.external_api_url || "" });
@@ -93,9 +102,11 @@ function SettingsPage() {
   });
 
   const orgMutation = useMutation({
-    mutationFn: () => saveSettings({ data: orgForm }),
-    onSuccess: async () => {
+    mutationFn: () => saveSettings({ data: { ...orgForm, ...memberPasswordForm } }),
+    onSuccess: async (result) => {
       toast.success("Organization settings saved");
+      setMemberPasswordForm({ default_member_password: "", clear_default_member_password: false });
+      setHasDefaultMemberPassword(result.has_default_member_password);
       await refresh();
     },
     onError: (error) => toast.error(error.message || "Could not save settings"),
@@ -132,6 +143,23 @@ function SettingsPage() {
       await refresh();
     },
     onError: (error) => toast.error(error.message || "Could not save the provider"),
+  });
+
+  const accountPasswordMutation = useMutation({
+    mutationFn: async () => {
+      if (accountPasswordForm.password.length < 12) {
+        throw new Error("Choose a password with at least 12 characters.");
+      }
+      if (accountPasswordForm.password !== accountPasswordForm.confirm) {
+        throw new Error("Passwords do not match.");
+      }
+      await updatePassword(accountPasswordForm.password);
+    },
+    onSuccess: () => {
+      toast.success("Your password has been updated");
+      setAccountPasswordForm({ password: "", confirm: "" });
+    },
+    onError: (error) => toast.error(error.message || "Could not update your password"),
   });
 
   const testMl = useMutation({
@@ -221,6 +249,57 @@ function SettingsPage() {
             <Button size="sm" className="mt-3" onClick={() => orgMutation.mutate()} disabled={orgMutation.isPending}>
               {orgMutation.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} Save organization
             </Button>
+          </Section>
+
+          <Section
+            icon={KeyRound}
+            title="Default password for new members"
+            description="Used for newly created member accounts in this organization."
+          >
+            <div className="max-w-xl space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Organization default password</Label>
+                <Input
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  maxLength={128}
+                  value={memberPasswordForm.default_member_password}
+                  onChange={(e) => setMemberPasswordForm({
+                    ...memberPasswordForm,
+                    default_member_password: e.target.value,
+                    clear_default_member_password: false,
+                  })}
+                  placeholder="Leave blank to keep the current setting"
+                  className="h-9 text-sm"
+                />
+              </div>
+              <p className="text-[11px] text-muted-foreground">
+                {hasDefaultMemberPassword
+                  ? "A default password is configured. A new value replaces it; existing members are not affected."
+                  : "No default is configured. New members will get individual randomly generated passwords."}
+              </p>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={memberPasswordForm.clear_default_member_password}
+                  onChange={(e) => setMemberPasswordForm({
+                    default_member_password: "",
+                    clear_default_member_password: e.target.checked,
+                  })}
+                />
+                Clear the configured default and use unique generated passwords for new members
+              </label>
+              <p className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-[11px] text-muted-foreground">
+                For account security, unique passwords are safer. If you configure a default, the same password is
+                assigned to each new member until you change or clear it. It is encrypted at rest; members can change
+                their own password in their Settings page.
+              </p>
+              <Button size="sm" onClick={() => orgMutation.mutate()} disabled={orgMutation.isPending}>
+                {orgMutation.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+                Save organization password
+              </Button>
+            </div>
           </Section>
 
           <Section icon={AlarmClock} title="Escalation policy" description="Branch-aware SLA warnings, repeat complaint patterns and executive escalation.">
@@ -371,6 +450,44 @@ function SettingsPage() {
           </Section>
         </>
       )}
+
+      <Section icon={KeyRound} title="Change your password" description="Update the password you use to sign in to this account.">
+        <div className="grid max-w-xl gap-3 sm:grid-cols-2">
+          <div className="space-y-1">
+            <Label className="text-xs">New password</Label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              value={accountPasswordForm.password}
+              onChange={(e) => setAccountPasswordForm({ ...accountPasswordForm, password: e.target.value })}
+              className="h-9 text-sm"
+            />
+          </div>
+          <div className="space-y-1">
+            <Label className="text-xs">Confirm new password</Label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              minLength={12}
+              maxLength={128}
+              value={accountPasswordForm.confirm}
+              onChange={(e) => setAccountPasswordForm({ ...accountPasswordForm, confirm: e.target.value })}
+              className="h-9 text-sm"
+            />
+          </div>
+        </div>
+        <Button
+          size="sm"
+          className="mt-3"
+          onClick={() => accountPasswordMutation.mutate()}
+          disabled={!accountPasswordForm.password || accountPasswordMutation.isPending}
+        >
+          {accountPasswordMutation.isPending && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          Update password
+        </Button>
+      </Section>
 
       <Section icon={ShieldCheck} title="Security & privacy" description="How this workspace protects the people who speak up.">
         <ul className="space-y-2 text-xs text-muted-foreground">

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useMutation, useQuery } from "@tanstack/react-query";
-import { Loader2, Mail, Plus, Trash2, Users } from "lucide-react";
+import { Check, Copy, KeyRound, Loader2, Mail, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import PageHeader from "@/components/app/PageHeader";
 import StatusBadge from "@/components/app/StatusBadge";
@@ -24,6 +24,7 @@ function UsersPage() {
   const { org, profile } = useWorkspace();
   const { isAdmin, isManager } = usePermissions();
   const [form, setForm] = useState(empty);
+  const [createdCredentials, setCreatedCredentials] = useState(null);
 
   const members = useQuery({
     queryKey: ["members", org?.id],
@@ -45,7 +46,16 @@ function UsersPage() {
         },
       }),
     onSuccess: (result) => {
-      toast.success(result.invited ? "Invitation sent" : "Member saved");
+      toast.success(result.temporaryPassword ? "Member account created" : "Member saved");
+      setCreatedCredentials(
+        result.temporaryPassword
+          ? {
+              email: result.record.user_email,
+              password: result.temporaryPassword,
+              usedOrganizationDefault: result.usedOrganizationDefault,
+            }
+          : null
+      );
       setForm(empty);
       members.refetch();
     },
@@ -133,6 +143,55 @@ function UsersPage() {
             <h3 className="inline-flex items-center gap-1.5 text-sm font-semibold">
               <Mail className="h-4 w-4 text-primary" /> Add a member
             </h3>
+            {createdCredentials && (
+              <div className="mt-4 rounded-lg border border-primary/30 bg-primary/5 p-3">
+                <p className="flex items-center gap-1.5 text-sm font-semibold">
+                  <KeyRound className="h-4 w-4 text-primary" /> Temporary login created
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Share these credentials with {createdCredentials.email} using a secure channel.{" "}
+                  {createdCredentials.usedOrganizationDefault
+                    ? "This is the shared organization default; the member should change it from Settings after signing in."
+                    : "This unique temporary password is shown only once; the member can change it from Settings after signing in."}
+                </p>
+                <div className="mt-3 space-y-2">
+                  <div className="text-xs">
+                    <span className="font-medium">Email:</span> {createdCredentials.email}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <code className="min-w-0 flex-1 select-all break-all rounded border border-border bg-background px-2 py-1.5 text-xs">
+                      {createdCredentials.password}
+                    </code>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(createdCredentials.password);
+                          toast.success("Temporary password copied");
+                        } catch {
+                          toast.error("Could not copy the password. Select and copy it manually.");
+                        }
+                      }}
+                      aria-label="Copy temporary password"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Copy
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="ghost"
+                      onClick={() => setCreatedCredentials(null)}
+                      aria-label="Hide temporary password"
+                    >
+                      <Check className="h-4 w-4" />
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
             <div className="mt-3 space-y-3">
               <div className="space-y-1">
                 <Label className="text-xs">Email</Label>
@@ -168,8 +227,8 @@ function UsersPage() {
                 Add member
               </Button>
               <p className="text-[11px] leading-relaxed text-muted-foreground">
-                An invitation email is sent when the platform allows it. The member can also sign up with this email
-                address to get access.
+                New members use the configured organization default, or get a unique generated password if none is set.
+                Existing accounts keep their current password.
               </p>
             </div>
           </div>

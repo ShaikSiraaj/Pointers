@@ -1,7 +1,13 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import { getAdmin } from "@/lib/db.server";
 import { logAudit, requireOrg } from "@/lib/workspace-core";
+import {
+  decryptOrganizationPassword,
+  encryptOrganizationPassword,
+  provisionMemberLogin,
+} from "@/lib/member-password.server";
 import { DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS, domainForType, taxonomyFor } from "@/lib/taxonomy";
 
 const ADMIN = ["org_admin"];
@@ -47,25 +53,52 @@ export const saveSettings = createServerFn({ method: "POST" })
       escalation_config: z.record(z.string(), z.unknown()).optional(),
       ai_provider: z.enum(["builtin", "external"]).optional(),
       external_api_url: z.string().trim().max(500).optional(),
+      default_member_password: z.string().max(128).optional(),
+      clear_default_member_password: z.boolean().optional(),
     })
   )
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const { org, profile } = await requireOrg(db, context.user, ADMIN);
-    if (data.priority_weights) {
-      const total = Object.values(data.priority_weights).reduce((a, b) => a + Number(b), 0);
+    const {
+      default_member_password,
+      clear_default_member_password,
+      ...settings
+    } = data;
+    if (default_member_password && (
+      default_member_password.length < 12 ||
+      Buffer.byteLength(default_member_password, "utf8") > 72
+    )) {
+      throw Object.assign(new Error("The default member password must be at least 12 characters and no more than 72 UTF-8 bytes."), { status: 400 });
+    }
+    if (clear_default_member_password && default_member_password) {
+      throw Object.assign(new Error("Enter a new default password or clear the current one, not both."), { status: 400 });
+    }
+    if (settings.priority_weights) {
+      const total = Object.values(settings.priority_weights).reduce((a, b) => a + Number(b), 0);
       if (Math.abs(total - 1) > 0.011) throw Object.assign(new Error("Weights must add up to 1.00"), { status: 400 });
     }
-    await db.asServiceRole.entities.Organization.update(org.id, data);
+    const patch = { ...settings };
+    if (clear_default_member_password) {
+      patch.default_member_password_encrypted = null;
+    } else if (default_member_password) {
+      patch.default_member_password_encrypted = encryptOrganizationPassword(default_member_password);
+    }
+    await db.asServiceRole.entities.Organization.update(org.id, patch);
     await logAudit(db, {
       orgId: org.id,
       actor: profile,
       action: "settings.updated",
       entityType: "Organization",
       entityId: org.id,
-      details: `Updated: ${Object.keys(data).join(", ")}`,
+      details: `Updated: ${Object.keys(patch).join(", ")}`,
     });
-    return { ok: true };
+    return {
+      ok: true,
+      has_default_member_password: clear_default_member_password
+        ? false
+        : Boolean(default_member_password || org.default_member_password_encrypted),
+    };
   });
 
 export const seedDemo = createServerFn({ method: "POST" })
@@ -536,16 +569,26 @@ export const saveMember = createServerFn({ method: "POST" })
     const dupes = await sr.entities.Membership.filter({ organization_id: org.id, user_email: email });
     if (dupes.length) throw Object.assign(new Error("That person is already a member."), { status: 409 });
     const known = await sr.entities.User.filter({ email });
-    const record = await sr.entities.Membership.create({
-      ...fields,
-      organization_id: org.id,
-      user_email: email,
-      user_id: known[0]?.id || "",
-      full_name: data.full_name || email,
-      status: known.length ? "active" : "invited",
+    const { record, temporaryPassword, usedOrganizationDefault } = await provisionMemberLogin({
+      authAdmin: getAdmin().auth.admin,
+      email,
+      fullName: data.full_name || email,
+      existingUser: known[0],
+      defaultPassword: org.default_member_password_encrypted
+        ? decryptOrganizationPassword(org.default_member_password_encrypted)
+        : undefined,
+      createMembership: ({ userId, status }) =>
+        sr.entities.Membership.create({
+          ...fields,
+          organization_id: org.id,
+          user_email: email,
+          user_id: userId,
+          full_name: data.full_name || email,
+          status,
+        }),
     });
-    await logAudit(db, { orgId: org.id, actor: profile, action: "member.invited", entityType: "Membership", entityId: record.id, details: email });
-    return { invited: !known.length, record };
+    await logAudit(db, { orgId: org.id, actor: profile, action: "member.created", entityType: "Membership", entityId: record.id, details: email });
+    return { invited: false, temporaryPassword, usedOrganizationDefault, record };
   });
 
 export const removeMember = createServerFn({ method: "POST" })

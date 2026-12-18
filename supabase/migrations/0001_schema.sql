@@ -304,6 +304,7 @@ create table if not exists public.organizations (
   "admin_ids" jsonb,
   "priority_weights" jsonb,
   "priority_thresholds" jsonb,
+  "default_member_password_encrypted" text,
   "sla_hours" double precision,
   "retention_days" double precision,
   "emerging_multiplier" double precision,
