@@ -128,6 +128,8 @@ export const getWorkspace = createServerFn({ method: "GET" })
         emerging_multiplier: org.emerging_multiplier || 1.8,
         ai_provider: org.ai_provider || "builtin",
         external_api_url: org.external_api_url || "",
+        has_default_member_password: ["org_admin", "super_admin"].includes(membership.role) &&
+          Boolean(org.default_member_password_encrypted),
         locations,
         departments,
         categories,

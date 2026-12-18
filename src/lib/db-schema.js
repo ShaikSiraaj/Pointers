@@ -341,6 +341,7 @@ export const COLUMNS = {
     "contact_phone",
     "created_by",
     "created_date",
+    "default_member_password_encrypted",
     "demo_key",
     "domain",
     "escalation_config",

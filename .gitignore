@@ -7,6 +7,8 @@
 
 # the pack's data and downloaded models are never committed
 data/
+!test/data/
+!test/data/**
 
 
 # environments and build output
