@@ -749,6 +749,37 @@ export const updateTicket = createServerFn({ method: "POST" })
     patch.history = history;
     await sr.entities.ActionTicket.update(ticket.id, patch);
 
+    let customerEmail = null;
+    if (movingToResolved) {
+      let feedback = null;
+      if (ticket.feedback_id) {
+        try {
+          feedback = await sr.entities.Feedback.get(ticket.feedback_id);
+        } catch (error) {
+          console.error("Could not load ticket feedback for the resolution email.", {
+            ticketId: ticket.id,
+            error,
+          });
+          customerEmail = { status: "failed", reason: "Could not load submitter details." };
+        }
+      }
+      if (!customerEmail) {
+        try {
+          const { sendCustomerResolutionEmail } = await import("@/lib/email-notifications.server");
+          customerEmail = await sendCustomerResolutionEmail(db, {
+            org,
+            ticket: { ...ticket, ...patch },
+            feedback,
+            fromEmail: context.user.email,
+            fromName: profile.full_name,
+          });
+        } catch (error) {
+          console.error("Could not prepare the customer resolution email.", { ticketId: ticket.id, error });
+          customerEmail = { status: "failed", reason: "Could not prepare the customer email." };
+        }
+      }
+    }
+
     if (patch.status === "Escalated" && !["Resolved", "Verified", "Closed"].includes(ticket.status)) {
       try {
         const { resolveEscalationTargets } = await import("@/lib/escalation.server");
@@ -814,7 +845,7 @@ export const updateTicket = createServerFn({ method: "POST" })
       details: Object.keys(patch).join(", "),
     });
 
-    return { ok: true };
+    return { ok: true, customerEmail };
   });
 
 export const addTicketComment = createServerFn({ method: "POST" })

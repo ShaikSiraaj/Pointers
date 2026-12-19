@@ -1,6 +1,7 @@
 import { isValidEmail, sendEmail } from "./email.server.js";
 import {
   renderCustomerConfirmationEmail,
+  renderCustomerResolutionEmail,
   renderEmployeeAssignmentEmail,
   renderEscalationEmail,
 } from "./email-templates.server.js";
@@ -210,6 +211,49 @@ export async function sendTicketCreatedEmails(db, {
     console.error("Could not prepare ticket creation email notifications.", { ticketId: ticket?.id, error });
     return [];
   }
+}
+
+export async function sendCustomerResolutionEmail(db, {
+  org,
+  ticket,
+  feedback,
+  fromEmail,
+  fromName,
+}, { deliver = sendEmail } = {}) {
+  const customerEmail = String(feedback?.submitter_email || "").trim();
+  if (!feedback || feedback.is_anonymous || !isValidEmail(customerEmail)) {
+    const reason = !feedback
+      ? "No feedback record is linked to this ticket."
+      : feedback.is_anonymous
+        ? "Feedback was submitted anonymously."
+        : "No valid submitter email is on file.";
+    console.info("Customer resolution email skipped.", { ticketId: ticket.id, reason });
+    return { status: "skipped", reason };
+  }
+
+  const location = await findLocation(db, ticket.location_id);
+  const message = renderCustomerResolutionEmail({
+    ...ticketDetails(ticket, location),
+    customerName: feedback.submitter_name || "Customer",
+    summary: feedback.summary || ticket.title || ticket.category || "Customer feedback",
+    resolutionNotes: ticket.resolution_notes || "The team has completed its review.",
+    resolvedDate: formatDate(ticket.resolution_date || ticket.updated_date),
+  });
+  const sent = await sendLoggedEmail(db, {
+    organizationId: org.id,
+    recipient: customerEmail,
+    type: "feedback_resolved",
+    ...message,
+    idempotencyKey: `${org.id}:${ticket.id}:email:feedback_resolved`,
+    link: "",
+    severity: "success",
+    fromEmail,
+    fromName,
+    deliver,
+  });
+  return sent
+    ? { status: "sent" }
+    : { status: "failed", reason: "Email delivery failed. Check the email notification log." };
 }
 
 export async function sendTicketEscalationEmails(db, {

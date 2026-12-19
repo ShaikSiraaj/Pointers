@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { URL } from "node:url";
 import {
   sendLoggedEmail,
+  sendCustomerResolutionEmail,
   sendTicketCreatedEmails,
   sendTicketEscalationEmails,
 } from "../src/lib/email-notifications.server.js";
@@ -119,6 +120,78 @@ test("ticket creation skips customer mail for missing or anonymous customer emai
 
   assert.deepEqual(sent.map((message) => message.to), [ticket.owner_email]);
   assert.equal(db.notifications.length, 1);
+});
+
+test("resolving a ticket emails the submitter and reports SMTP acceptance", async () => {
+  const db = createDb();
+  const sent = [];
+  const result = await sendCustomerResolutionEmail(db, {
+    org,
+    ticket: {
+      ...ticket,
+      status: "Resolved",
+      resolution_notes: "Replaced the damaged package.",
+      resolution_date: "2026-12-03T10:00:00.000Z",
+    },
+    feedback: {
+      submitter_name: "Customer One",
+      submitter_email: "customer@example.com",
+      summary: "Packaging arrived damaged",
+    },
+    fromEmail: "manager@example.com",
+    fromName: "Organization Manager",
+  }, {
+    deliver: async (message) => sent.push(message),
+  });
+
+  assert.deepEqual(result, { status: "sent" });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].to, "customer@example.com");
+  assert.equal(sent[0].fromEmail, "manager@example.com");
+  assert.equal(sent[0].fromName, "Organization Manager");
+  assert.match(sent[0].subject, /has been resolved/i);
+  assert.match(sent[0].html, /Replaced the damaged package/);
+  assert.equal(db.notifications[0].delivery_status, "sent");
+  assert.equal(db.notifications[0].type, "email_feedback_resolved");
+});
+
+test("resolution email reports anonymous or missing-email feedback as skipped", async () => {
+  const db = createDb();
+  const sent = [];
+  const anonymous = await sendCustomerResolutionEmail(db, {
+    org,
+    ticket,
+    feedback: { is_anonymous: true, submitter_email: "customer@example.com" },
+  }, {
+    deliver: async (message) => sent.push(message),
+  });
+  const missingEmail = await sendCustomerResolutionEmail(db, {
+    org,
+    ticket,
+    feedback: { is_anonymous: false, submitter_email: "" },
+  }, {
+    deliver: async (message) => sent.push(message),
+  });
+
+  assert.equal(anonymous.status, "skipped");
+  assert.equal(missingEmail.status, "skipped");
+  assert.equal(sent.length, 0);
+});
+
+test("resolution email reports delivery failures", async () => {
+  const db = createDb();
+  const result = await sendCustomerResolutionEmail(db, {
+    org,
+    ticket,
+    feedback: { submitter_email: "customer@example.com" },
+  }, {
+    deliver: async () => {
+      throw Object.assign(new Error("SMTP unavailable"), { code: "ECONNECTION" });
+    },
+  });
+
+  assert.equal(result.status, "failed");
+  assert.equal(db.notifications[0].delivery_status, "failed");
 });
 
 test("unresolved escalation emails its configured official and resolved tickets are skipped", async () => {
