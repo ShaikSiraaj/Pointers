@@ -54,7 +54,7 @@ const groups = [
     label: "Intelligence",
     items: [
       { to: "/analytics", label: "Sentiment Analytics", icon: LineChart },
-      { to: "/reports", label: "Reports", icon: FileBarChart, manager: true },
+      { to: "/reports", label: "Reports", icon: FileBarChart, reports: true },
       { to: "/assistant", label: "AI Assistant", icon: Sparkles, staff: true },
       { to: "/knowledge", label: "Knowledge Base", icon: BookOpen },
     ],
@@ -70,13 +70,14 @@ const groups = [
 
 export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigate }) {
   const { t } = useLanguage();
-  const { isStaff, isManager, isAdmin } = usePermissions();
+  const { isStaff, isManager, isAdmin, canViewReports } = usePermissions();
   const { org, unreadCount } = useWorkspace();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   const visible = (item) => {
     if (item.admin && !isAdmin) return false;
     if (item.manager && !isManager) return false;
+    if (item.reports && !canViewReports) return false;
     if (item.staff && !isStaff) return false;
     return true;
   };

@@ -1,6 +1,7 @@
 import { createContext, useContext, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getWorkspace } from "@/lib/fns/workspace";
+import { isOrganizationWideManager } from "@/lib/access-scope";
 
 const WorkspaceContext = createContext(null);
 
@@ -49,15 +50,17 @@ export const ROLE_LABELS = {
 
 export function usePermissions() {
   const { role, membership } = useWorkspace();
+  const canViewReports = isOrganizationWideManager(membership);
   return {
     role,
     membership,
     isAdmin: role === "org_admin" || role === "super_admin",
     isManager: role === "manager" || role === "org_admin" || role === "super_admin",
+    isOrganizationWideManager: canViewReports,
     isStaff: ["org_admin", "manager", "department_owner", "super_admin"].includes(role),
     isDepartmentOwner: role === "department_owner",
     canManageTaxonomy: role === "org_admin",
     canManageTickets: ["org_admin", "manager", "department_owner"].includes(role),
-    canViewReports: ["org_admin", "manager"].includes(role),
+    canViewReports,
   };
 }

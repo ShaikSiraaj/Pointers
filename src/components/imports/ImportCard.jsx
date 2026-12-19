@@ -86,6 +86,7 @@ export default function ImportCard({
         result.created != null ? `${result.created} created` : null,
         result.updated ? `${result.updated} updated` : null,
         result.linked ? `${result.linked} existing accounts linked` : null,
+        result.assignments ? `${result.assignments} department owners assigned` : null,
         result.skipped ? `${result.skipped} skipped` : null,
         result.departments ? `${result.departments} departments added` : null,
       ].filter(Boolean)

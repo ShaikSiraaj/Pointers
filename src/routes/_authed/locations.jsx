@@ -29,7 +29,7 @@ const empty = { id: "", name: "", city: "", address: "", type: "store", active: 
 
 function LocationsPage() {
   const { org, profile, refresh } = useWorkspace();
-  const { isManager } = usePermissions();
+  const { isManager, isOrganizationWideManager } = usePermissions();
   const [form, setForm] = useState(empty);
   const [assignmentLocationId, setAssignmentLocationId] = useState("");
   const [assignmentDrafts, setAssignmentDrafts] = useState({});
@@ -104,7 +104,7 @@ function LocationsPage() {
         description="Every location gets its own feedback form link and its own complaint baselines for emerging issue detection."
       />
 
-      {isManager && (
+      {isOrganizationWideManager && (
         <ImportCard
           title={`Bulk import ${label.toLowerCase()}`}
           description="Upload a CSV or Excel sheet to create or update many branches at once. Rows are matched by code first, then by name."
@@ -297,7 +297,7 @@ function LocationsPage() {
                     ))}
                   </div>
                 )}
-                {isManager && (
+                {isOrganizationWideManager && (
                   <div className="mt-3 border-t border-border pt-3">
                     <button
                       type="button"
@@ -372,7 +372,7 @@ function LocationsPage() {
                     )}
                   </div>
                 )}
-                {isManager && (
+                {isOrganizationWideManager && (
                   <button
                     type="button"
                     onClick={() =>
@@ -405,7 +405,7 @@ function LocationsPage() {
           )}
         </div>
 
-        {isManager && (
+        {isOrganizationWideManager && (
           <div className="rounded-xl border border-border bg-card p-5">
             <h3 className="text-sm font-semibold">{form.id ? "Edit location" : "Add a location"}</h3>
             <div className="mt-3 space-y-3">

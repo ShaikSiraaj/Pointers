@@ -14,6 +14,7 @@ test("mergeImportSummary aggregates counts and offsets per-batch row errors", ()
   const summary = { created: 0, skipped: 0, errors: [], credentials: [] };
   mergeImportSummary(summary, {
     created: 500,
+    assignments: 350,
     skipped: 1,
     errors: [{ row: 12, message: "Invalid row" }],
     credentials: [{ email: "one@example.com", password: "temp" }],
@@ -24,6 +25,7 @@ test("mergeImportSummary aggregates counts and offsets per-batch row errors", ()
   }, 500);
 
   assert.equal(summary.created, 501);
+  assert.equal(summary.assignments, 350);
   assert.equal(summary.skipped, 1);
   assert.deepEqual(summary.errors.map((error) => error.row), [12, 502]);
   assert.equal(summary.credentials.length, 1);

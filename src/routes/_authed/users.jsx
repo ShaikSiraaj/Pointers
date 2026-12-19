@@ -83,8 +83,8 @@ function UsersPage() {
       {isAdmin && (
         <ImportCard
           title="Import employees from CSV or Excel"
-          description="Create member accounts in bulk. New accounts use the organization default password, or unique temporary passwords if none is set."
-          columns="email, full_name, role, job_title, departments, locations"
+          description="New accounts use the organization default password or unique temporary passwords. Department owners need a matching department and branch; managers are limited to the matching branch or region."
+          columns="email/work_email, full_name/employee_name, role/pointers_role, job_title/designation, departments/department_name, locations/branch_name, region, scope_type"
           cta="Import employees"
           onImport={async (payload) => {
             const summary = await importMembers({ data: payload });

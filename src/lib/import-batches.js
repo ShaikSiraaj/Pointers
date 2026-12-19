@@ -10,7 +10,7 @@ export function chunkRows(rows, size = IMPORT_BATCH_SIZE) {
 }
 
 export function mergeImportSummary(target, batch, rowOffset = 0) {
-  for (const key of ["created", "updated", "skipped", "departments", "linked"]) {
+  for (const key of ["created", "updated", "skipped", "departments", "linked", "assignments"]) {
     if (Number.isFinite(batch?.[key])) target[key] = (target[key] || 0) + batch[key];
   }
   if (Array.isArray(batch?.errors)) {

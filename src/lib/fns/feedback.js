@@ -10,6 +10,7 @@ import {
   staffEmails,
 } from "@/lib/workspace-core";
 import { canAccessTicket } from "@/lib/ticket-access.server";
+import { canAccessLocation, requireOrganizationWideManager } from "@/lib/access-scope";
 import { SEVERITY_FACTOR } from "@/lib/taxonomy";
 
 const MANAGERS = ["org_admin", "manager"];
@@ -40,12 +41,19 @@ export const submitFeedback = createServerFn({ method: "POST" })
 
     const category = (org.categories || []).find((c) => c.name === data.category);
     const departmentId = category?.department_id || data.department_id || "";
+    const defaultLocationId = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids[0]
+      : org.locations?.[0]?.id || "";
+    const locationId = data.location_id || defaultLocationId;
+    if (membership.role === "manager" && !canAccessLocation(membership, locationId)) {
+      throw Object.assign(new Error("This location is outside your assigned scope."), { status: 403 });
+    }
     const reference = makeReference();
 
     const feedback = await sr.entities.Feedback.create({
       organization_id: org.id,
       reference,
-      location_id: data.location_id || org.locations?.[0]?.id || "",
+      location_id: locationId,
       department_id: departmentId,
       category: data.category || "",
       rating: data.rating || 0,
@@ -97,10 +105,13 @@ export const analyzeFeedback = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, membership, profile } = await requireOrg(db, context.user, MANAGERS);
     const feedback = await sr.entities.Feedback.get(data.id).catch(() => null);
     if (!feedback || feedback.organization_id !== org.id) {
       throw Object.assign(new Error("Feedback not found"), { status: 404 });
+    }
+    if (!canAccessTicket(membership, feedback)) {
+      throw Object.assign(new Error("This feedback is outside your assigned locations."), { status: 403 });
     }
     if (org.ai_provider === "external" && !org.external_api_url) {
       throw Object.assign(
@@ -123,7 +134,7 @@ export const analyzePending = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, membership, profile } = await requireOrg(db, context.user, MANAGERS);
     if (org.ai_provider === "external" && !org.external_api_url) {
       throw Object.assign(
         new Error("The external ML endpoint is not configured. Add it in Settings or switch to the built-in engine."),
@@ -131,10 +142,13 @@ export const analyzePending = createServerFn({ method: "POST" })
       );
     }
     const limit = data?.limit || 3;
-    const pending = await sr.entities.Feedback.filter(
-      { organization_id: org.id, status: { $in: ["pending", "failed"] } },
+    const locationFilter = membership.role === "manager" && membership.location_ids?.length
+      ? { location_id: { $in: membership.location_ids } }
+      : {};
+    const pending = (await sr.entities.Feedback.filter(
+      { organization_id: org.id, status: { $in: ["pending", "failed"] }, ...locationFilter },
       { sort: "created_date", limit }
-    );
+    )).filter((feedback) => canAccessTicket(membership, feedback)).slice(0, limit);
 
     const { analyzeFeedbackRecord } = await import("@/lib/analysis.server");
     const results = [];
@@ -168,10 +182,14 @@ export const routeIssue = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, membership, profile } = await requireOrg(db, context.user, MANAGERS);
     const issue = await sr.entities.ExtractedIssue.get(data.issueId).catch(() => null);
     if (!issue || issue.organization_id !== org.id) {
       throw Object.assign(new Error("Issue not found"), { status: 404 });
+    }
+    const feedback = await sr.entities.Feedback.get(issue.feedback_id).catch(() => null);
+    if (!feedback || feedback.organization_id !== org.id || !canAccessTicket(membership, feedback)) {
+      throw Object.assign(new Error("This issue is outside your assigned locations."), { status: 403 });
     }
     const department = (org.departments || []).find((d) => d.id === data.department_id);
 
@@ -235,7 +253,7 @@ export const reviewIssue = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, membership, profile } = await requireOrg(db, context.user, MANAGERS);
     const issue = await sr.entities.ExtractedIssue.get(data.issueId).catch(() => null);
     if (!issue || issue.organization_id !== org.id) {
       throw Object.assign(new Error("Issue not found."), { status: 404 });
@@ -244,6 +262,9 @@ export const reviewIssue = createServerFn({ method: "POST" })
     const feedback = await sr.entities.Feedback.get(issue.feedback_id).catch(() => null);
     if (!feedback || feedback.organization_id !== org.id) {
       throw Object.assign(new Error("Original feedback not found."), { status: 404 });
+    }
+    if (!canAccessTicket(membership, feedback)) {
+      throw Object.assign(new Error("This issue is outside your assigned locations."), { status: 403 });
     }
     const patch = {};
     const corrections = [];
@@ -361,6 +382,9 @@ export const createTicket = createServerFn({ method: "POST" })
       throw Object.assign(new Error("An action ticket already exists for this issue."), { status: 409 });
     }
     const feedback = await sr.entities.Feedback.get(issue.feedback_id).catch(() => null);
+    if (!feedback || feedback.organization_id !== org.id || !canAccessTicket(membership, feedback)) {
+      throw Object.assign(new Error("This issue is outside your assigned locations."), { status: 403 });
+    }
     const departmentId = data.department_id || issue.department_id;
     const department = (org.departments || []).find((d) => d.id === departmentId);
 
@@ -743,8 +767,25 @@ export const detectEmerging = createServerFn({ method: "POST" })
   .validator(z.object({ location_id: z.string().max(80).optional() }).optional())
   .handler(async ({ data, context }) => {
     const db = context.getDb();
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const { detectEmergingForOrg } = await import("@/lib/analysis.server");
+    if (membership.role === "manager" && membership.location_ids?.length) {
+      const locationId = data?.location_id;
+      if (locationId && !canAccessLocation(membership, locationId)) {
+        throw Object.assign(new Error("This location is outside your assigned scope."), { status: 403 });
+      }
+      const locations = locationId ? [locationId] : membership.location_ids;
+      const results = [];
+      for (const scopedLocationId of locations) {
+        const alerts = await detectEmergingForOrg(db, {
+          org,
+          actor: { email: context.user.email, full_name: profile.full_name },
+          locationId: scopedLocationId,
+        });
+        results.push(...alerts);
+      }
+      return { created: results.length, alerts: results };
+    }
     const alerts = await detectEmergingForOrg(db, {
       org,
       actor: { email: context.user.email, full_name: profile.full_name },
@@ -765,10 +806,13 @@ export const updateAlert = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const alert = await sr.entities.EmergingAlert.get(data.id).catch(() => null);
     if (!alert || alert.organization_id !== org.id) {
       throw Object.assign(new Error("Alert not found"), { status: 404 });
+    }
+    if (!canAccessLocation(membership, alert.location_id)) {
+      throw Object.assign(new Error("This alert is outside your assigned locations."), { status: 403 });
     }
     await sr.entities.EmergingAlert.update(alert.id, { status: data.status, note: data.note || alert.note || "" });
     await logAudit(db, {
@@ -805,7 +849,8 @@ export const escalateOverdueTickets = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const db = context.getDb();
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const { runEscalationSweep } = await import("@/lib/escalation.server");
     const result = await runEscalationSweep(db, {
       org,

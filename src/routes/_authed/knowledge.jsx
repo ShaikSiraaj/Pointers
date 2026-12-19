@@ -23,7 +23,7 @@ const empty = { id: "", title: "", doc_type: "Policy", content: "", department_i
 
 function KnowledgePage() {
   const { org } = useWorkspace();
-  const { isManager } = usePermissions();
+  const { isOrganizationWideManager } = usePermissions();
   const [form, setForm] = useState(empty);
   const [active, setActive] = useState(null);
 
@@ -95,7 +95,7 @@ function KnowledgePage() {
                       {formatDate(doc.created_date)}
                     </p>
                   </div>
-                  {isManager && (
+                  {isOrganizationWideManager && (
                     <div className="flex gap-2">
                       <button
                         type="button"
@@ -133,7 +133,7 @@ function KnowledgePage() {
           )}
         </div>
 
-        {isManager && (
+        {isOrganizationWideManager && (
           <div className="rounded-xl border border-border bg-card p-5">
             <h3 className="text-sm font-semibold">{form.id ? "Edit document" : "Add a document"}</h3>
             <div className="mt-3 space-y-3">
