@@ -39,13 +39,13 @@ function getTransport() {
   return cachedTransport;
 }
 
-export async function sendEmail({ to, subject, html, text }) {
+export async function sendEmail({ to, subject, html, text, fromEmail, fromName }) {
   if (!isValidEmail(to)) throw new Error("A valid recipient email address is required.");
-  const from = process.env.EMAIL_FROM?.trim();
-  if (!isValidEmail(from)) throw new Error("A valid EMAIL_FROM address is required.");
-  const fromName = process.env.EMAIL_FROM_NAME?.trim() || "Pointers – Retail Feedback Management System";
+  const from = String(fromEmail || process.env.EMAIL_FROM || "").trim();
+  if (!isValidEmail(from)) throw new Error("A valid sender email address is required.");
+  const senderName = String(fromName || (fromEmail ? from : process.env.EMAIL_FROM_NAME) || "Pointers – Retail Feedback Management System").trim();
   return getTransport().sendMail({
-    from: { name: fromName, address: from },
+    from: { name: senderName, address: from },
     to,
     subject,
     html,

@@ -466,7 +466,13 @@ export const createTicket = createServerFn({ method: "POST" })
     }
     try {
       const { sendTicketCreatedEmails } = await import("@/lib/email-notifications.server");
-      await sendTicketCreatedEmails(db, { org, ticket: finalTicket, feedback });
+      await sendTicketCreatedEmails(db, {
+        org,
+        ticket: finalTicket,
+        feedback,
+        fromEmail: context.user.email,
+        fromName: profile.full_name,
+      });
     } catch (error) {
       console.error("Could not prepare ticket creation email notifications.", { ticketId: finalTicket.id, error });
     }
