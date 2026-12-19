@@ -266,6 +266,18 @@ export const getDashboard = createServerFn({ method: "POST" })
     });
   });
 
+export const getAnalysisStatus = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const db = context.getDb();
+    const { org } = await requireOrg(db, context.user);
+    const rows = await db.asServiceRole.entities.Feedback.filter(
+      { organization_id: org.id, status: { $in: ["pending", "failed", "analyzed"] } },
+      { sort: "-updated_date", limit: 1 }
+    );
+    return { lastFeedbackUpdate: rows[0]?.updated_date || "" };
+  });
+
 export const listFeedback = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(

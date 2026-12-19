@@ -139,13 +139,21 @@ export function resolveDepartment(issue, categories, departments) {
 
 export async function analyzeFeedbackRecord(db, { feedback, org, actor, automatic = false }) {
   const sr = db.asServiceRole;
+  const claimed = await sr.entities.Feedback.updateMany(
+    { id: feedback.id, status: { $in: ["pending", "failed"] } },
+    { status: "processing", analysis_error: "" }
+  );
+  if (!claimed.length) {
+    throw Object.assign(new Error("This feedback is already being analysed or is no longer pending."), {
+      status: 409,
+    });
+  }
+
   const [{ categories, departments }, existingIssuesRaw] = await Promise.all([
     loadTaxonomy(db, org.id),
     sr.entities.ExtractedIssue.filter({ organization_id: org.id }, { limit: 5000 }),
   ]);
   const existingIssues = Array.isArray(existingIssuesRaw) ? existingIssuesRaw : existingIssuesRaw?.items || [];
-
-  await sr.entities.Feedback.update(feedback.id, { status: "processing" });
 
   const categoryList = categories
     .filter((c) => c.active !== false)

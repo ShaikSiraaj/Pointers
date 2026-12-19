@@ -94,7 +94,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
     const category = categories.find((c) => c.name === data.category);
     const reference = makeReference();
 
-    await sr.entities.Feedback.create({
+    const feedback = await sr.entities.Feedback.create({
       organization_id: org.id,
       reference,
       location_id: location.id,
@@ -115,18 +115,50 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       created_by_name: data.is_anonymous ? "Anonymous" : data.name || "Public form",
     });
 
+    let analysis = "analyzed";
+    let analysisError = "";
+    try {
+      if (org.ai_provider === "external" && !org.external_api_url) {
+        throw Object.assign(new Error("The external ML endpoint is not configured."), { status: 400 });
+      }
+      const { analyzeFeedbackRecord } = await import("@/lib/analysis.server");
+      await analyzeFeedbackRecord(db, {
+        feedback,
+        org,
+        actor: { email: "public-feedback", full_name: "Public feedback form" },
+        automatic: true,
+      });
+    } catch (error) {
+      if (error?.status === 409) {
+        analysis = "processing";
+      } else {
+        analysis = "failed";
+        analysisError = error?.message || "AI analysis failed";
+        try {
+          await sr.entities.Feedback.update(feedback.id, {
+            status: "failed",
+            analysis_error: analysisError,
+          });
+        } catch (statusError) {
+          console.error(`Could not mark public feedback ${feedback.id} as failed.`, statusError);
+        }
+      }
+    }
+
     const emails = await staffEmails(db, org.id, ["org_admin", "manager"]);
     await notifyStaff(db, {
       orgId: org.id,
       emails,
       type: "new_feedback",
       title: "New public feedback received",
-      message: `${reference} · ${data.category || "Uncategorised"} · awaiting AI analysis`,
-      link: "/analyzer",
-      severity: "info",
+      message: `${reference} · ${data.category || "Uncategorised"} · ${
+        analysis === "analyzed" ? "AI analysis complete" : analysis === "processing" ? "AI analysis in progress" : "AI analysis needs retry"
+      }`,
+      link: analysis === "failed" ? "/analyzer" : `/feedback/${feedback.id}`,
+      severity: analysis === "failed" ? "warning" : "info",
     });
 
-    return { reference };
+    return { reference, analysis, analysisError };
   });
 
 export const trackFeedback = createServerFn({ method: "POST" })

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Plus, Radar, RefreshCw, Sparkles } from "lucide-react";
@@ -11,7 +11,7 @@ import DashboardFilters from "@/components/dashboard/DashboardFilters";
 import ChartsGrid from "@/components/dashboard/ChartsGrid";
 import RecentFeedbackTable from "@/components/dashboard/RecentFeedbackTable";
 import { AlertsPanel, PendingAnalysisBanner, PriorityQueue, RecurringPanel } from "@/components/dashboard/SidePanels";
-import { getDashboard } from "@/lib/fns/workspace";
+import { getAnalysisStatus, getDashboard } from "@/lib/fns/workspace";
 import { analyzePending, detectEmerging } from "@/lib/fns/feedback";
 import { runAnalysisQueue } from "@/lib/analysis-queue";
 import { usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
@@ -29,6 +29,7 @@ function DashboardPage() {
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ days: 30 });
   const [analysisProgress, setAnalysisProgress] = useState(0);
+  const lastFeedbackUpdate = useRef(null);
 
   const openMetric = (metric) =>
     navigate({ to: "/insights/$metric", params: { metric }, search: { days: filters.days } });
@@ -39,6 +40,26 @@ function DashboardPage() {
     enabled: Boolean(org?.id),
     staleTime: 15000,
   });
+
+  const analysisStatus = useQuery({
+    queryKey: ["analysis-status", org?.id],
+    queryFn: () => getAnalysisStatus(),
+    enabled: Boolean(org?.id),
+    refetchInterval: 10000,
+  });
+
+  useEffect(() => {
+    const update = analysisStatus.data?.lastFeedbackUpdate;
+    if (!update) return;
+    if (lastFeedbackUpdate.current === null) {
+      lastFeedbackUpdate.current = update;
+      return;
+    }
+    if (lastFeedbackUpdate.current !== update) {
+      lastFeedbackUpdate.current = update;
+      queryClient.invalidateQueries({ queryKey: ["dashboard", org?.id] });
+    }
+  }, [analysisStatus.data?.lastFeedbackUpdate, org?.id, queryClient]);
 
   const runDetection = useMutation({
     mutationFn: () => detectEmerging({ data: {} }),

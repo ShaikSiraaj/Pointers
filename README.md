@@ -163,7 +163,7 @@ sequenceDiagram
 
 - **Server-side data access only.** Row-level security is enabled on every table with no public policies, so the anon key cannot read or write data. The service-role key is only used on the server.
 - **Multi-tenant by `organization_id`.** Every row carries an organisation id and every server function resolves the caller's organisation and membership first.
-- **Typed RPC instead of hand-written REST.** Server functions give end-to-end types, validation and middleware. The only plain HTTP route is the cron endpoint.
+- **Typed RPC instead of hand-written REST.** Server functions give end-to-end types, validation and middleware. The only plain HTTP routes are the secret-protected cron endpoints.
 - **Idempotent background work.** Escalation sweeps use a database lease lock, and notifications, tickets, alerts and AI analyses use idempotency keys with unique indexes.
 - **Additive migrations.** `0002` and `0003` only add columns and tables, so existing installs upgrade safely.
 
@@ -212,9 +212,19 @@ Access is enforced in two layers: `requireUser` (valid Supabase token) and `requ
 
 ## 7. API reference
 
-POINTERS exposes **one HTTP endpoint** and a set of **typed server functions**.
+POINTERS exposes **two HTTP cron endpoints** and a set of **typed server functions**.
 
 ### 7.1 HTTP endpoint
+
+#### `POST | GET /api/cron/analyze`
+
+Automatically analyses queued feedback from CSV imports and retries records left in `processing` for more than ten minutes. Public QR submissions are analysed immediately; this endpoint drains the remaining queue in batches.
+
+| | |
+| --- | --- |
+| **Auth** | `Authorization: Bearer <CRON_SECRET>` or header `x-cron-secret: <CRON_SECRET>` |
+| **Batching** | Up to 15 feedback records per run, with at most three analyses in parallel |
+| **Schedule** | Vercel deployments use the included once-per-minute schedule in `vercel.json`; other hosts must call this endpoint from a scheduler |
 
 #### `POST | GET /api/cron/escalate`
 
@@ -714,9 +724,11 @@ Put it behind a reverse proxy that sets `x-forwarded-for` or `x-real-ip`; the pu
 
 ## 17. Scheduled jobs
 
-This repository does not provision a scheduler. Configure your host to call the endpoint, for example every 15 to 60 minutes.
+Vercel deployments use `vercel.json` to run feedback analysis every minute. The hosting plan must support this cron frequency; otherwise, change the schedule to one allowed by the plan. Set `CRON_SECRET` in the deployment environment.
 
-**Vercel Cron** (`vercel.json`). When `CRON_SECRET` is set as an environment variable, Vercel sends it as a Bearer token automatically:
+For self-hosted deployments, configure a scheduler to call `/api/cron/analyze` frequently enough to drain the feedback queue. Configure `/api/cron/escalate` separately if scheduled ticket escalation and emerging-issue detection are required.
+
+Example Vercel schedule (`vercel.json`). When `CRON_SECRET` is set as an environment variable, Vercel sends it as a Bearer token automatically:
 
 ```json
 {

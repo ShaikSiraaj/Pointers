@@ -30,6 +30,7 @@ function PublicFeedbackForm() {
     language: "English",
   });
   const [reference, setReference] = useState("");
+  const [analysisError, setAnalysisError] = useState("");
 
   const submit = useMutation({
     mutationFn: () =>
@@ -46,7 +47,10 @@ function PublicFeedbackForm() {
           language: values.language,
         },
       }),
-    onSuccess: (result) => setReference(result.reference),
+    onSuccess: (result) => {
+      setReference(result.reference);
+      setAnalysisError(result.analysis === "failed" ? result.analysisError : "");
+    },
   });
 
   if (form.isLoading) {
@@ -98,8 +102,10 @@ function PublicFeedbackForm() {
                 {reference}
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                Your feedback is analysed by the organisation's team. If you chose anonymous submission, no personal
-                details were stored.
+                {analysisError
+                  ? "Your feedback is saved, but automatic analysis needs attention. The organisation's team has been notified."
+                  : "AI analyses your feedback automatically for the organisation's team."}
+                {values.is_anonymous && " No personal details were stored."}
               </p>
               <div className="mt-5 flex justify-center gap-2">
                 <Button asChild variant="outline">
@@ -109,6 +115,7 @@ function PublicFeedbackForm() {
                   variant="ghost"
                   onClick={() => {
                     setReference("");
+                    setAnalysisError("");
                     setValues({ ...values, text: "", rating: 0, category: "" });
                   }}
                 >

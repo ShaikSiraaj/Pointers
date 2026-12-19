@@ -17,6 +17,7 @@ const MANAGERS = ["org_admin", "manager"];
 const STAFF = ["org_admin", "manager", "department_owner"];
 
 async function markAnalysisFailed(sr, feedbackId, error) {
+  if (error?.status === 409) return;
   try {
     await sr.entities.Feedback.update(feedbackId, {
       status: "failed",
@@ -101,6 +102,9 @@ export const submitFeedback = createServerFn({ method: "POST" })
       });
       return { id: feedback.id, reference, analysis: "analyzed" };
     } catch (error) {
+      if (error?.status === 409) {
+        return { id: feedback.id, reference, analysis: "processing" };
+      }
       await markAnalysisFailed(sr, feedback.id, error);
       return {
         id: feedback.id,
