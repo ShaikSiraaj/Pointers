@@ -392,7 +392,7 @@ export const importFeedback = createServerFn({ method: "POST" })
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      const body = text(row, "text", "feedback", "comment", "comments", "review", "message", "remarks", "description");
+      const body = text(row, "text", "feedback", "feedbacktext", "comment", "comments", "review", "message", "remarks", "description");
       if (body.length < 5) {
         errors.push({ row: index + 2, message: "Feedback text is required (minimum 5 characters)" });
         continue;
