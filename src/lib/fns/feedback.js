@@ -12,6 +12,7 @@ import {
 import { canAccessTicket } from "@/lib/ticket-access.server";
 import { canAccessLocation, requireOrganizationWideManager } from "@/lib/access-scope";
 import { SEVERITY_FACTOR } from "@/lib/taxonomy";
+import { sendTicketAssignmentEmail, sendTicketCreatedEmails } from "@/lib/email.server";
 
 const MANAGERS = ["org_admin", "manager"];
 const STAFF = ["org_admin", "manager", "department_owner"];
@@ -439,6 +440,7 @@ export const createTicket = createServerFn({ method: "POST" })
       issue: prepared,
       feedback,
       actor: { email: context.user.email, full_name: profile.full_name },
+      sendEmailNotifications: false,
     });
     if (!ticket) throw Object.assign(new Error("The ticket could not be created."), { status: 500 });
 
@@ -446,12 +448,18 @@ export const createTicket = createServerFn({ method: "POST" })
     if (data.owner_email) patch.owner_email = data.owner_email;
     if (data.owner_name) patch.owner_name = data.owner_name;
     if (data.due_date) patch.due_date = data.due_date;
+    let finalTicket = ticket;
     if (Object.keys(patch).length) {
       await sr.entities.ActionTicket.update(ticket.id, {
         ...patch,
         status: data.owner_email ? "Assigned" : ticket.status,
       });
+      finalTicket = { ...ticket, ...patch, status: data.owner_email ? "Assigned" : ticket.status };
     }
+    const location = finalTicket.location_id
+      ? await sr.entities.Location.get(finalTicket.location_id).catch(() => null)
+      : null;
+    await sendTicketCreatedEmails(db, { org, ticket: finalTicket, feedback, location });
     return { id: ticket.id, ticket_number: ticket.ticket_number };
   });
 
@@ -726,6 +734,20 @@ export const updateTicket = createServerFn({ method: "POST" })
     }
     patch.history = history;
     await sr.entities.ActionTicket.update(ticket.id, patch);
+
+    if (data.owner_email && data.owner_email !== ticket.owner_email) {
+      const location = ticket.location_id
+        ? await sr.entities.Location.get(ticket.location_id).catch(() => null)
+        : null;
+      await sendTicketAssignmentEmail(db, {
+        org,
+        ticket: { ...ticket, ...patch },
+        locationName: location?.name || "—",
+        ownerEmail: data.owner_email,
+        ownerName: data.owner_name || data.owner_email,
+        assignedAt: now,
+      });
+    }
 
     if (patch.status && ["Resolved", "Verified"].includes(patch.status)) {
       await notifyStaff(db, {

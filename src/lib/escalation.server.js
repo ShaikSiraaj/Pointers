@@ -1,3 +1,5 @@
+import { sendEscalationEmails } from "./email.server.js";
+
 export const DEFAULT_ESCALATION_CONFIG = {
   warning_percentage: 75,
   critical_acknowledgement_hours: 2,
@@ -331,13 +333,22 @@ export async function runEscalationSweep(db, { org, now = new Date(), limit = 30
         metadata: l2Eligibility.metadata || {},
       });
       await dispatchEscalationNotifications(db, { org, ticket, level: 2, targets, reason: l2Eligibility.reason });
+      const escalatedAt = now.toISOString();
       await sr.entities.ActionTicket.update(ticket.id, {
         escalation_level: 2,
-        escalated_at: now.toISOString(),
+        escalated_at: escalatedAt,
         escalated_to: dedupeRecipients(targets.l2.areaManager, targets.l2.centralDepartmentLead).join(", "),
         escalation_reason: l2Eligibility.reason,
         repeat_complaint_refs: l2Eligibility.metadata?.refs || ticket.repeat_complaint_refs || null,
         status: "Escalated",
+      });
+      await sendEscalationEmails(db, {
+        org,
+        ticket: { ...ticket, escalation_level: 2, escalated_at: escalatedAt, status: "Escalated" },
+        level: 2,
+        targets,
+        reason: l2Eligibility.reason,
+        escalationDate: escalatedAt,
       });
       if (!event.duplicate) {
         await logEscalationAudit(db, { orgId: org.id, actorEmail: triggeredBy, action: "ticket.escalated_l2", ticketId: ticket.id, details: l2Eligibility.reason });
@@ -357,12 +368,21 @@ export async function runEscalationSweep(db, { org, now = new Date(), limit = 30
         triggeredBy,
       });
       await dispatchEscalationNotifications(db, { org, ticket, level: 3, targets, reason: l3Eligibility.reason });
+      const escalatedAt = now.toISOString();
       await sr.entities.ActionTicket.update(ticket.id, {
         escalation_level: 3,
-        escalated_at: now.toISOString(),
+        escalated_at: escalatedAt,
         escalated_to: dedupeRecipients(targets.l3.regionalHead, targets.l3.organizationAdmin).join(", "),
         escalation_reason: l3Eligibility.reason,
         status: "Escalated",
+      });
+      await sendEscalationEmails(db, {
+        org,
+        ticket: { ...ticket, escalation_level: 3, escalated_at: escalatedAt, status: "Escalated" },
+        level: 3,
+        targets,
+        reason: l3Eligibility.reason,
+        escalationDate: escalatedAt,
       });
       if (!event.duplicate) {
         await logEscalationAudit(db, { orgId: org.id, actorEmail: triggeredBy, action: "ticket.escalated_l3", ticketId: ticket.id, details: l3Eligibility.reason });

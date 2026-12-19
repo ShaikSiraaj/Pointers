@@ -118,7 +118,20 @@ test("On Hold accumulated pause is reflected in SLA progress", () => {
 test("sweep includes escalated tickets so L2 can reach L3", async () => {
   let filter;
   const updates = [];
+  const emails = [];
   const now = new Date("2026-01-03T00:00:00.000Z");
+  const previousEmailConfig = {
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    ALERT_FROM_EMAIL: process.env.ALERT_FROM_EMAIL,
+  };
+  const originalFetch = globalThis.fetch;
+  const testOrg = { ...org, id: "org-1", name: "Example Retail" };
+  process.env.RESEND_API_KEY = "test-resend-key";
+  process.env.ALERT_FROM_EMAIL = "alerts@example.com";
+  globalThis.fetch = async (_url, options) => {
+    emails.push(JSON.parse(options.body));
+    return new Response('{"id":"email-1"}', { status: 200 });
+  };
   const ticket = {
     id: "ticket-l2",
     organization_id: "org-1",
@@ -146,16 +159,31 @@ test("sweep includes escalated tickets so L2 can reach L3", async () => {
         Location: { get: async () => ({ area_manager_email: "area@org.test" }) },
         Membership: { filter: async () => [{ role: "org_admin", user_email: "admin@org.test" }] },
         TicketEscalationEvent: { create: async () => ({ id: "event" }) },
-        Notification: { create: async () => ({ id: "notification" }) },
+        Notification: {
+          create: async () => ({ id: "notification" }),
+          update: async () => ({ id: "notification" }),
+        },
         AuditLog: { create: async () => ({ id: "audit" }) },
       },
     },
   };
-  const result = await runEscalationSweep(db, { org, now, triggeredBy: "cron" });
+  let result;
+  try {
+    result = await runEscalationSweep(db, { org: testOrg, now, triggeredBy: "cron" });
+  } finally {
+    globalThis.fetch = originalFetch;
+    for (const [name, value] of Object.entries(previousEmailConfig)) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  }
   assert.ok(filter.status.$in.includes("Escalated"));
   assert.ok(ACTIVE_ESCALATION_STATUSES.includes("Escalated"));
   assert.equal(result.l3, 1);
   assert.ok(updates.some((entry) => entry.patch.escalation_level === 3));
+  assert.equal(emails.length, 1);
+  assert.deepEqual(emails[0].to, ["admin@org.test"]);
+  assert.match(emails[0].subject, /^URGENT:/);
 });
 
 test("migration is additive and adds idempotency constraints", async () => {

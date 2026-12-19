@@ -689,10 +689,15 @@ Copy `feedback360.env.example` to `.env`.
 | `LLM_API_KEY` | Yes for AI | **Server only** | Provider API key |
 | `LLM_MODEL` | No | Server | Overrides the default model |
 | `LLM_BASE_URL` | No | Server | Only for `openai`; for example `https://api.groq.com/openai/v1` |
+| `RESEND_API_KEY` | Required for email notifications | **Server only** | Resend API key; never expose or commit it |
+| `ALERT_FROM_EMAIL` | Required for email notifications | Server | Verified sender address in Resend |
+| `EMAIL_FROM_NAME` | No | Server | Sender display name (defaults to `Pointers`) |
 
 Groq example: `LLM_PROVIDER=openai`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-120b`.
 
 When the provider returns HTTP 429, the feedback remains pending and the queue honors `Retry-After` (capped at 24 hours) before retrying. Actual throughput is bounded by the selected model's RPM and TPM quotas; a 1,000-analysis-per-minute rate is not guaranteed by the application.
+
+Ticket assignment, customer ticket confirmation, and L2/L3 escalation emails use Resend's HTTP API. Configure a Resend API key and a verified `ALERT_FROM_EMAIL`. Delivery attempts and failures are recorded in the existing `notifications` table with idempotency keys; email delivery failures do not undo ticket assignment or escalation. Apply `supabase/migrations/0002_escalation.sql` on existing projects to ensure the notification delivery-log columns are installed.
 
 Generate `MEMBER_PASSWORD_ENCRYPTION_KEY` with:
 

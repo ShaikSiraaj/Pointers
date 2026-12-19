@@ -13,6 +13,7 @@ import {
   priorityBreakdown,
   staffEmails,
 } from "@/lib/workspace-core";
+import { sendTicketCreatedEmails } from "@/lib/email.server";
 
 const ANALYSIS_PROMPT_VERSION = "feedback360-analysis-v2";
 const SEVERITY_ORDER = ["Low", "Medium", "High", "Critical"];
@@ -468,7 +469,15 @@ function safeParse(text) {
   }
 }
 
-export async function createTicketForIssue(db, { org, issue, feedback, actor, automatic = false, proof = null }) {
+export async function createTicketForIssue(db, {
+  org,
+  issue,
+  feedback,
+  actor,
+  automatic = false,
+  proof = null,
+  sendEmailNotifications = true,
+}) {
   const sr = db.asServiceRole;
   if (!issue || !issue.actionable) return null;
   if (issue.ticket_id) return null;
@@ -581,6 +590,9 @@ export async function createTicketForIssue(db, { org, issue, feedback, actor, au
   }
 
   await sr.entities.ExtractedIssue.update(issue.id, { ticket_id: ticket.id, status: "Ticketed" });
+  if (sendEmailNotifications) {
+    await sendTicketCreatedEmails(db, { org, ticket, feedback, location });
+  }
 
   const deptMembers = await sr.entities.Membership.filter({
     organization_id: org.id,
