@@ -26,21 +26,11 @@ export async function verifyTotp(code) {
   if (vErr) throw vErr;
 }
 
-// Returns { needsCode: true } when the project requires the emailed 6-digit code, otherwise the user is signed in.
+// Returns a session only when Supabase email confirmation is disabled.
 export async function signUp(email, password) {
-  const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: origin() } });
+  const { data, error } = await supabase.auth.signUp({ email, password });
   if (error) throw error;
-  return { needsCode: !data.session };
-}
-
-export async function verifyEmailCode(email, token) {
-  const { error } = await supabase.auth.verifyOtp({ email, token, type: "signup" });
-  if (error) throw error;
-}
-
-export async function resendEmailCode(email) {
-  const { error } = await supabase.auth.resend({ type: "signup", email });
-  if (error) throw error;
+  return { session: data.session };
 }
 
 export async function signInWithGoogle(returnTo = "/") {

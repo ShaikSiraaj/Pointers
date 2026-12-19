@@ -1,27 +1,18 @@
 import { Lock, Mail, UserPlus } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { AuthLayout } from "@/components/auth/AuthLayout";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
-import { InputOTP, InputOTPGroup, InputOTPSlot } from "@/components/ui/input-otp";
 import { Label } from "@/components/ui/label";
-import { resendEmailCode, signUp, verifyEmailCode } from "@/lib/auth";
+import { signUp } from "@/lib/auth";
 import { safeReturnTo } from "@/lib/authReturnTo";
 
-const isAlreadyVerified = (err) => err?.status === 400 && /already verified/i.test(err?.message ?? "");
-
-/**
- * The /register page: sign up, then enter the 6-digit code emailed by Supabase.
- * (If "Confirm email" is turned off in Supabase, sign-up signs you in straight away.)
- */
+/** The /register page; Supabase email confirmation must be disabled for immediate sign-in. */
 export function RegisterPage() {
   const returnTo = safeReturnTo();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
-  const [otpCode, setOtpCode] = useState("");
-  const [step, setStep] = useState("form");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -34,88 +25,19 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      const { needsCode } = await signUp(email, password);
-      if (!needsCode) {
-        window.location.href = returnTo;
+      const { session } = await signUp(email, password);
+      if (session) {
+        window.location.href = returnTo === "/" ? "/dashboard" : returnTo;
         return;
       }
-      setStep("otp");
+      setError(
+        "Email confirmation is enabled in Supabase. Turn off Authentication > Providers > Email > Confirm email to sign in immediately without a confirmation email."
+      );
     } catch (err) {
       setError(err.message || "Registration failed");
     } finally {
       setBusy(false);
     }
-  }
-
-  async function verify(e) {
-    e.preventDefault();
-    setError("");
-    setBusy(true);
-    try {
-      await verifyEmailCode(email, otpCode);
-      window.location.href = returnTo;
-    } catch (err) {
-      // Verified server-side but the answer never arrived: the code is spent and
-      // there is no token, so the only way forward is a normal sign-in.
-      if (isAlreadyVerified(err)) setStep("already_verified");
-      else setError(err.message || "Invalid verification code");
-      setBusy(false);
-    }
-  }
-
-  async function resend() {
-    setError("");
-    try {
-      await resendEmailCode(email);
-      toast("Code sent", { description: "Check your email for the new code." });
-    } catch (err) {
-      if (isAlreadyVerified(err)) setStep("already_verified");
-      else setError(err.message || "Failed to resend code");
-    }
-  }
-
-  if (step === "already_verified") {
-    return (
-      <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
-        <p className="mb-4 text-sm text-muted-foreground">
-          <span className="font-medium text-foreground">{email}</span> is already verified. Sign in to continue.
-        </p>
-        <AuthLink to="/login" returnTo={returnTo} className="inline-flex h-12 w-full items-center justify-center rounded-md bg-primary text-sm font-medium text-primary-foreground hover:bg-primary/90">
-          Sign in
-        </AuthLink>
-      </AuthLayout>
-    );
-  }
-
-  if (step === "otp") {
-    return (
-      <AuthLayout icon={UserPlus} title="Create your account" subtitle="Sign up to get started">
-        <form onSubmit={verify}>
-          <p className="mb-4 text-sm text-muted-foreground">
-            We sent a 6-digit code to <span className="font-medium text-foreground">{email}</span>.
-          </p>
-          <AuthError>{error}</AuthError>
-          <div className="mb-6 flex justify-center">
-            <InputOTP maxLength={6} value={otpCode} onChange={setOtpCode} autoFocus autoComplete="one-time-code">
-              <InputOTPGroup>
-                {[0, 1, 2, 3, 4, 5].map((i) => (
-                  <InputOTPSlot key={i} index={i} />
-                ))}
-              </InputOTPGroup>
-            </InputOTP>
-          </div>
-          <SubmitButton busy={busy} busyLabel="Verifying..." disabled={busy || otpCode.length < 6}>
-            Verify
-          </SubmitButton>
-          <p className="mt-4 text-center text-sm text-muted-foreground">
-            Didn't receive the code?{" "}
-            <button type="button" onClick={resend} className="font-medium text-primary hover:underline">
-              Resend
-            </button>
-          </p>
-        </form>
-      </AuthLayout>
-    );
   }
 
   return (

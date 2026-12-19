@@ -8,9 +8,8 @@ AI-powered feedback intelligence platform. React 19 + TanStack Start, with **Sup
    This creates all tables, the access rules, the automatic profile trigger and the private `uploads` storage bucket.
 3. Run `supabase/migrations/0002_escalation.sql`, then `supabase/migrations/0003_assignment_intelligence.sql` in the same SQL Editor. Existing installations that already ran `0002_escalation.sql` should apply only `0003_assignment_intelligence.sql`.
 4. **Project Settings -> API**: copy the Project URL, the `anon` key and the `service_role` key.
-5. **Authentication -> Providers -> Email**: for quick local testing turn **Confirm email** OFF (sign-up then signs you in instantly).
-   If you keep it ON, open **Authentication -> Email Templates -> Confirm signup** and include `{{ .Token }}` in the message so people receive the 6-digit code the sign-up screen asks for.
-6. **Authentication -> URL Configuration**: set Site URL to `http://localhost:3000` (and add your real domain later under Redirect URLs).
+5. **Authentication -> Providers -> Email**: turn **Confirm email** OFF. This is required to skip confirmation emails and sign users in immediately after registration.
+6. **Authentication -> URL Configuration**: set Site URL to `http://localhost:3000` for local use and to your production URL when deployed. Add each app URL under Redirect URLs.
 7. Optional - Google sign-in: **Authentication -> Providers -> Google**, add your Google OAuth client ID/secret.
 
 ## 2. Run it

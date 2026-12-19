@@ -38,7 +38,7 @@ function fix(row, cols) {
     if (!cols.has(k)) continue;
     let v = v0;
     if (v === "") v = null;
-    if (typeof v === "string" && /^[[{]/.test(v)) { try { v = JSON.parse(v); } catch {} }
+    if (typeof v === "string" && /^[[{]/.test(v)) { try { v = JSON.parse(v); } catch { /* Keep the original string when JSON parsing fails. */ } }
     out[k] = v;
   }
   return out;

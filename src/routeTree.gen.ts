@@ -31,6 +31,7 @@ import { Route as AuthedReportsRouteImport } from './routes/_authed/reports'
 import { Route as AuthedSettingsRouteImport } from './routes/_authed/settings'
 import { Route as AuthedSubmitRouteImport } from './routes/_authed/submit'
 import { Route as AuthedUsersRouteImport } from './routes/_authed/users'
+import { Route as AuthCallbackRouteImport } from './routes/auth.callback'
 import { Route as FCodeRouteImport } from './routes/f.$code'
 import { Route as FeedbackPosterCodeRouteImport } from './routes/feedback-poster.$code'
 import { Route as AuthedFeedbackIndexRouteImport } from './routes/_authed/feedback.index'
@@ -150,6 +151,11 @@ const AuthedUsersRoute = AuthedUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const FCodeRoute = FCodeRouteImport.update({
   id: '/f/$code',
   path: '/f/$code',
@@ -218,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/settings': typeof AuthedSettingsRoute
   '/submit': typeof AuthedSubmitRoute
   '/users': typeof AuthedUsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/f/$code': typeof FCodeRoute
   '/feedback-poster/$code': typeof FeedbackPosterCodeRoute
   '/feedback/$id': typeof AuthedFeedbackIdRoute
@@ -250,6 +257,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthedSettingsRoute
   '/submit': typeof AuthedSubmitRoute
   '/users': typeof AuthedUsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/f/$code': typeof FCodeRoute
   '/feedback-poster/$code': typeof FeedbackPosterCodeRoute
   '/feedback/$id': typeof AuthedFeedbackIdRoute
@@ -284,6 +292,7 @@ export interface FileRoutesById {
   '/_authed/settings': typeof AuthedSettingsRoute
   '/_authed/submit': typeof AuthedSubmitRoute
   '/_authed/users': typeof AuthedUsersRoute
+  '/auth/callback': typeof AuthCallbackRoute
   '/f/$code': typeof FCodeRoute
   '/feedback-poster/$code': typeof FeedbackPosterCodeRoute
   '/_authed/feedback/$id': typeof AuthedFeedbackIdRoute
@@ -318,6 +327,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/submit'
     | '/users'
+    | '/auth/callback'
     | '/f/$code'
     | '/feedback-poster/$code'
     | '/feedback/$id'
@@ -350,6 +360,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/submit'
     | '/users'
+    | '/auth/callback'
     | '/f/$code'
     | '/feedback-poster/$code'
     | '/feedback/$id'
@@ -383,6 +394,7 @@ export interface FileRouteTypes {
     | '/_authed/settings'
     | '/_authed/submit'
     | '/_authed/users'
+    | '/auth/callback'
     | '/f/$code'
     | '/feedback-poster/$code'
     | '/_authed/feedback/$id'
@@ -403,6 +415,7 @@ export interface RootRouteChildren {
   RegisterRoute: typeof RegisterRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
   TrackRoute: typeof TrackRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
   FCodeRoute: typeof FCodeRoute
   FeedbackPosterCodeRoute: typeof FeedbackPosterCodeRoute
   ApiCronAnalyzeRoute: typeof ApiCronAnalyzeRoute
@@ -565,6 +578,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedUsersRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/f/$code': {
       id: '/f/$code'
       path: '/f/$code'
@@ -687,6 +707,7 @@ const rootRouteChildren: RootRouteChildren = {
   RegisterRoute: RegisterRoute,
   ResetPasswordRoute: ResetPasswordRoute,
   TrackRoute: TrackRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
   FCodeRoute: FCodeRoute,
   FeedbackPosterCodeRoute: FeedbackPosterCodeRoute,
   ApiCronAnalyzeRoute: ApiCronAnalyzeRoute,

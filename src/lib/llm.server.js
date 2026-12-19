@@ -1,7 +1,7 @@
 // Server-only LLM helper. Configure in .env:
 //   LLM_PROVIDER=anthropic (default) | openai        LLM_MODEL=...      LLM_API_KEY=...
 //   LLM_BASE_URL=...  (optional, any OpenAI-compatible server when LLM_PROVIDER=openai)
-import { getRetryDelayMs } from "@/lib/retry-after";
+import { getRetryDelayMs } from "./retry-after.js";
 
 function parseJson(text) {
   const cleaned = String(text).replace(/```json|```/g, "").trim();
@@ -15,9 +15,14 @@ function parseJson(text) {
   }
 }
 
-function providerError(response, body) {
+export function providerError(response, body) {
+  const message = response.status === 401
+    ? "The AI provider rejected LLM_API_KEY (HTTP 401). Verify that the key is valid for the provider configured by LLM_PROVIDER and LLM_BASE_URL."
+    : response.status === 403
+    ? "The AI provider denied this request (HTTP 403). Check the API key permissions and model access."
+    : body?.error?.message || "LLM request failed";
   const error = Object.assign(
-    new Error(body?.error?.message || "LLM request failed"),
+    new Error(message),
     { status: response.status }
   );
   if (response.status === 429) {
@@ -36,7 +41,8 @@ export async function invokeLLM({ prompt, response_json_schema }) {
 
   let text;
   if (provider === "openai") {
-    const res = await fetch(`${process.env.LLM_BASE_URL || "https://api.openai.com/v1"}/chat/completions`, {
+    const baseURL = (process.env.LLM_BASE_URL || "https://api.openai.com/v1").replace(/\/+$/, "");
+    const res = await fetch(`${baseURL}/chat/completions`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${key}` },
       body: JSON.stringify({

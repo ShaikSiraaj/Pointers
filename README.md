@@ -466,8 +466,10 @@ erDiagram
 
 | `LLM_PROVIDER` | Endpoint | Default model |
 | --- | --- | --- |
-| `anthropic` (default) | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-5` |
-| `openai` | `${LLM_BASE_URL}/chat/completions` (any OpenAI-compatible API, such as OpenAI or Groq) | `gpt-4o-mini` |
+| `anthropic` | `https://api.anthropic.com/v1/messages` | `claude-sonnet-5-5` |
+| `openai` | `${LLM_BASE_URL}/chat/completions` (OpenAI-compatible APIs) | `gpt-4o-mini` |
+
+For Groq, set `LLM_PROVIDER=openai`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, and `LLM_MODEL=openai/gpt-oss-120b`, with a Groq API key in `LLM_API_KEY`.
 
 Structured results are requested as strict JSON against a JSON schema and parsed defensively.
 
@@ -550,7 +552,7 @@ Other rules worth knowing:
 | Path | Page |
 | --- | --- |
 | `/` | Landing page (hero, features, how it works, domains, FAQ) |
-| `/login`, `/register` | Sign in and sign up (email and password, Google, 6-digit email code, MFA challenge) |
+| `/login`, `/register` | Sign in and sign up (email and password, Google, MFA challenge) |
 | `/forgot-password`, `/reset-password` | Password recovery |
 | `/f/:code` | Public feedback form for a location or feedback point |
 | `/feedback-poster/:code` | Printable QR poster |
@@ -637,8 +639,8 @@ Other rules worth knowing:
    `supabase/migrations/0001_schema.sql`, then `0002_escalation.sql`, `0003_assignment_intelligence.sql`,
    and `0004_member_password.sql`. Existing installations should run migrations they have not applied yet.
 3. **Project Settings → API**: copy the Project URL, the `anon` key and the `service_role` key.
-4. **Authentication → Providers → Email**: for quick local testing turn **Confirm email** off. If you keep it on, edit **Email Templates → Confirm signup** to include `{{ .Token }}` so people receive the 6-digit code the sign-up screen asks for.
-5. **Authentication → URL Configuration**: set Site URL to `http://localhost:3000` and add your production domain under Redirect URLs later.
+4. **Authentication → Providers → Email**: turn **Confirm email** off. This is required for registration to skip confirmation email and sign users in immediately.
+5. **Authentication → URL Configuration**: set Site URL to `http://localhost:3000` for local use and to your production URL when deployed. Add each app URL under Redirect URLs.
 6. Optional: enable **Google** under Providers with your OAuth client id and secret.
 
 ### 2. Run locally
@@ -710,7 +712,7 @@ Changing this key makes existing organization default passwords unreadable. Set 
 2. **Application Preset:** `Vite` (the Nitro plugin emits `.vercel/output`). Do **not** use the plain `Node` preset; it looks for a server entry file and the build fails with `No entrypoint found`.
 3. **Build Command:** `npm run build`. Leave **Output Directory** and **Install Command** empty.
 4. Add every variable from [section 15](#15-environment-variables) under **Environment Variables**.
-5. In Supabase, add your Vercel domain to **Authentication → URL Configuration → Redirect URLs** and set it as the Site URL.
+5. In Supabase, set **Authentication → Providers → Email → Confirm email** off to prevent confirmation emails and allow immediate sign-in. Set the Site URL to your Vercel domain and add it under **Authentication → URL Configuration → Redirect URLs**.
 6. Deploy, then add the cron job from [section 17](#17-scheduled-jobs).
 
 ### Self-hosted
@@ -804,7 +806,8 @@ Report vulnerabilities privately to the repository owner rather than opening a p
 | --- | --- |
 | Vercel build fails with `No entrypoint found in "/vercel/build"` | The preset is `Node`. Change **Framework Preset** to `Vite` and redeploy |
 | `AI is not configured: set LLM_API_KEY` | Add `LLM_API_KEY` (and `LLM_PROVIDER` if not using Anthropic) |
-| Sign-up asks for a 6-digit code but none arrives | Add `{{ .Token }}` to the Supabase **Confirm signup** template, or turn Confirm email off for testing |
+| AI returns `Invalid API Key` | Verify `LLM_API_KEY` is a valid key for the provider at `LLM_BASE_URL`; for Groq use a Groq API key and Groq's compatible endpoint |
+| Registration does not sign in immediately | Turn off Supabase **Authentication → Providers → Email → Confirm email** |
 | Redirected to the wrong URL after login or reset | Set Supabase **Site URL** and **Redirect URLs** to your real domain |
 | `/api/cron/escalate` returns `401` | `CRON_SECRET` is unset on the server, or the header does not match |
 | `Sweep is active on another worker` in cron response | A previous run holds the 15-minute lease. It expires on its own |
