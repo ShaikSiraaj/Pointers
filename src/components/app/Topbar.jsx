@@ -22,6 +22,8 @@ import { markNotificationsRead } from "@/lib/fns/feedback";
 import { switchOrganization } from "@/lib/fns/admin";
 import { initials, relativeTime } from "@/lib/ui";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/LanguageContext";
+import LanguageSelector from "@/components/app/LanguageSelector";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -36,6 +38,7 @@ export default function Topbar({ onOpenMenu }) {
   const { logout } = useAuth();
   const { org, profile, role, data, refresh } = useWorkspace();
   const { theme, setTheme } = useTheme();
+  const { t } = useLanguage();
   const [search, setSearch] = useState("");
   const [switching, setSwitching] = useState(false);
 
@@ -100,12 +103,13 @@ export default function Topbar({ onOpenMenu }) {
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search feedback, references, tickets…"
+            placeholder={t("Search feedback, references, tickets…")}
             className="h-10 w-full rounded-xl border border-border/70 bg-muted/50 pl-9 pr-3 text-sm text-foreground shadow-sm outline-none transition-all placeholder:text-muted-foreground focus:border-primary/40 focus:bg-background focus:ring-2 focus:ring-primary/15"
           />
         </form>
 
         <div className="ml-auto flex items-center gap-1.5">
+          <LanguageSelector />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <button
@@ -114,13 +118,13 @@ export default function Topbar({ onOpenMenu }) {
                 disabled={switching}
               >
                 <Building2 className="h-3.5 w-3.5 text-primary" />
-                <span className="hidden max-w-[9rem] truncate sm:inline">{org?.name || "Organization"}</span>
+                <span className="hidden max-w-[9rem] truncate sm:inline">{org?.name || t("Organization")}</span>
                 <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-72">
               <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-                Switch organization
+                {t("Switch organization")}
               </DropdownMenuLabel>
               {organizations.map((organization) => (
                 <DropdownMenuItem
@@ -145,7 +149,7 @@ export default function Topbar({ onOpenMenu }) {
               ))}
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => navigate({ to: "/onboarding" })}>
-                <Building2 className="mr-2 h-4 w-4" /> Create another organization
+                <Building2 className="mr-2 h-4 w-4" /> {t("Create another organization")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -154,7 +158,7 @@ export default function Topbar({ onOpenMenu }) {
             type="button"
             onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
             className="rounded-lg p-2 text-muted-foreground transition-colors hover:bg-muted"
-            aria-label="Toggle theme"
+            aria-label={t("Toggle theme")}
           >
             {theme === "dark" ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
           </button>
@@ -177,11 +181,11 @@ export default function Topbar({ onOpenMenu }) {
             <DropdownMenuContent align="end" className="w-80">
               <div className="flex items-center justify-between px-2 py-1.5">
                 <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  Notifications
+                  {t("Notifications")}
                 </span>
                 {unread.length > 0 && (
                   <button type="button" onClick={markAll} className="text-[11px] font-medium text-primary">
-                    Mark all read
+                    {t("Mark all read")}
                   </button>
                 )}
               </div>
@@ -217,12 +221,12 @@ export default function Topbar({ onOpenMenu }) {
                   </DropdownMenuItem>
                 ))}
                 {!notifications.data?.length && (
-                  <p className="px-3 py-6 text-center text-xs text-muted-foreground">No notifications yet.</p>
+                  <p className="px-3 py-6 text-center text-xs text-muted-foreground">{t("No notifications yet.")}</p>
                 )}
               </div>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => navigate({ to: "/notifications" })}>
-                View all notifications
+                {t("View all notifications")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -248,17 +252,17 @@ export default function Topbar({ onOpenMenu }) {
               </DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
-                <UserRound className="mr-2 h-4 w-4" /> Profile & settings
+                <UserRound className="mr-2 h-4 w-4" /> {t("Profile & settings")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => navigate({ to: "/notifications" })}>
-                <Bell className="mr-2 h-4 w-4" /> Notifications
+                <Bell className="mr-2 h-4 w-4" /> {t("Notifications")}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => navigate({ to: "/settings" })}>
-                <Settings className="mr-2 h-4 w-4" /> Organization settings
+                <Settings className="mr-2 h-4 w-4" /> {t("Organization settings")}
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem onClick={() => logout()}>
-                <LogOut className="mr-2 h-4 w-4" /> Sign out
+                <LogOut className="mr-2 h-4 w-4" /> {t("Sign out")}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
