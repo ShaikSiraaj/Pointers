@@ -46,8 +46,16 @@ function TicketDetailPage() {
 
   const update = useMutation({
     mutationFn: (payload) => updateTicket({ data: { id, ...payload } }),
-    onSuccess: () => {
-      toast.success("Ticket updated");
+    onSuccess: (result) => {
+      if (result.customerEmail?.status === "sent") {
+        toast.success("Ticket resolved; the email server accepted the customer email.");
+      } else if (result.customerEmail?.status === "failed") {
+        toast.error(`Ticket resolved, but the customer email was not sent. ${result.customerEmail.reason}`);
+      } else if (result.customerEmail?.status === "skipped") {
+        toast.error(`Ticket resolved, but no customer email was sent. ${result.customerEmail.reason}`);
+      } else {
+        toast.success("Ticket updated");
+      }
       ticket.refetch();
       queryClient.invalidateQueries({ queryKey: ["tickets"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });

@@ -707,9 +707,9 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 
 Changing this key makes existing organization default passwords unreadable. Set the same secret in local and deployed server environments; it is never needed by the browser.
 
-Set the SMTP variables in the server's `.env` file and in the deployment platform's server environment to enable assignment, customer-confirmation, and escalation emails. Keep SMTP credentials server-only; an email delivery failure is recorded in `notifications` and does not undo ticket creation or escalation.
+Set the SMTP variables in the server's `.env` file and in the deployment platform's server environment to enable assignment, customer-confirmation, customer-resolution, and escalation emails. Keep SMTP credentials server-only; an email delivery failure is recorded in `notifications` and does not undo ticket creation, resolution, or escalation.
 
-Emails created when a staff member raises an action ticket use that signed-in staff member's email address as `From` and their profile name as the display name. When using Gmail SMTP, each such address must be configured as a verified “Send mail as” alias on the authenticated Gmail account. Other automated email uses `EMAIL_FROM` and `EMAIL_FROM_NAME`.
+Action-ticket creation and resolution emails use the signed-in staff member's email address as `From` and their profile name as the display name. When using Gmail SMTP, each such address must be configured as a verified “Send mail as” alias on the authenticated Gmail account. Other automated email uses `EMAIL_FROM` and `EMAIL_FROM_NAME`.
 
 ---
 

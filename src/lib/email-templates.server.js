@@ -113,6 +113,24 @@ export function renderCustomerConfirmationEmail(ticket) {
   return renderEmail(content);
 }
 
+export function renderCustomerResolutionEmail(ticket) {
+  const content = {
+    subject: `Your Concern Has Been Resolved – Ticket #${ticket.ticketNumber}`,
+    heading: "Your concern has been resolved",
+    greeting: ticket.customerName || "Customer",
+    introduction: "The team has completed work on your feedback. Here are the resolution details.",
+    details: [
+      ["Ticket ID", ticket.ticketNumber, true],
+      ["Store Name", ticket.storeName],
+      ["Issue Summary", ticket.summary],
+      ["Resolution Notes", ticket.resolutionNotes],
+      ["Resolved Date", ticket.resolvedDate],
+    ],
+    closing: "Thank you for giving us the opportunity to address your concern.",
+  };
+  return renderEmail(content);
+}
+
 export function renderEscalationEmail(ticket) {
   const actions = ticket.previousActions?.length
     ? ticket.previousActions.map((action) => `<li style="margin:0 0 6px">${escapeHtml(action)}</li>`).join("")
