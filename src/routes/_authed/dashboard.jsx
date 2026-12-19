@@ -62,10 +62,13 @@ function DashboardPage() {
       );
     },
     onError: (error) => toast.error(error.message || "Analysis failed"),
-    onSettled: () => {
+    onSettled: async () => {
       setAnalysisProgress(0);
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
-      queryClient.invalidateQueries({ queryKey: ["analyzer"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["analyzer"] }),
+        dashboard.refetch(),
+      ]);
     },
   });
 

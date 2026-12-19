@@ -4,6 +4,7 @@ import { requireUser } from "@/lib/auth-middleware";
 import { computeDashboard, loadUserContext, requireOrg } from "@/lib/workspace-core";
 import { canAccessLocation, isOrganizationWideManager } from "@/lib/access-scope";
 import { canAccessTicket, filterTicketsByAccess } from "@/lib/ticket-access.server";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 export const listOf = (result) => {
   if (Array.isArray(result)) return result;
@@ -196,9 +197,18 @@ export const getDashboard = createServerFn({ method: "POST" })
       : null;
     const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
     const [feedbackRaw, ticketsRaw, alertsRaw, locationsRaw, departmentsRaw, assignmentsRaw, metricsRaw] = await Promise.all([
-      sr.entities.Feedback.filter({ organization_id: org.id, ...locationFilter }, { sort: "-submitted_at", limit: 500 }),
-      sr.entities.ActionTicket.filter({ organization_id: org.id, ...locationFilter }, { sort: "-created_at", limit: 500 }),
-      sr.entities.EmergingAlert.filter({ organization_id: org.id, ...locationFilter }, { sort: "-detected_at", limit: 100 }),
+      fetchAllPages(({ skip, limit }) => sr.entities.Feedback.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-submitted_at", skip, limit }
+      )),
+      fetchAllPages(({ skip, limit }) => sr.entities.ActionTicket.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-created_at", skip, limit }
+      )),
+      fetchAllPages(({ skip, limit }) => sr.entities.EmergingAlert.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-detected_at", skip, limit }
+      )),
       sr.entities.Location.filter(
         scopedLocationIds
           ? { organization_id: org.id, id: { $in: scopedLocationIds } }
