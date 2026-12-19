@@ -280,6 +280,7 @@ function OnboardingPage() {
                 description="CSV or Excel. Categories are matched by name, so re-uploading updates them instead of duplicating."
                 columns="category, department, subcategories, min_severity, resolution_deadline_hours, escalation_after_hours, sensitive"
                 cta="Upload taxonomy"
+                uploadExcel
                 onImport={(payload) => importTaxonomy({ data: payload })}
               />
             </div>

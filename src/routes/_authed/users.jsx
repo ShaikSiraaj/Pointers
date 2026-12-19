@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, KeyRound, Loader2, Mail, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
 import PageHeader from "@/components/app/PageHeader";
@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { listMembers } from "@/lib/fns/workspace";
-import { removeMember, saveMember } from "@/lib/fns/admin";
+import { importMembers, removeMember, saveMember } from "@/lib/fns/admin";
+import ImportCard from "@/components/imports/ImportCard";
 import { ROLE_LABELS, usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
 import { initials } from "@/lib/ui";
 
@@ -23,6 +24,7 @@ const empty = { id: "", email: "", full_name: "", role: "department_owner", depa
 function UsersPage() {
   const { org, profile } = useWorkspace();
   const { isAdmin, isManager } = usePermissions();
+  const queryClient = useQueryClient();
   const [form, setForm] = useState(empty);
   const [createdCredentials, setCreatedCredentials] = useState(null);
 
@@ -77,6 +79,20 @@ function UsersPage() {
         title="User management"
         description="Roles decide what each person can see and do. Permissions are enforced on the server, not just in this screen."
       />
+
+      {isAdmin && (
+        <ImportCard
+          title="Import employees from CSV or Excel"
+          description="Create member accounts in bulk. New accounts use the organization default password, or unique temporary passwords if none is set."
+          columns="email, full_name, role, job_title, departments, locations"
+          cta="Import employees"
+          onImport={async (payload) => {
+            const summary = await importMembers({ data: payload });
+            await queryClient.invalidateQueries({ queryKey: ["members", org?.id] });
+            return summary;
+          }}
+        />
+      )}
 
       <div className="grid gap-4 xl:grid-cols-[1.5fr_0.5fr]">
         <div className="overflow-hidden rounded-xl border border-border bg-card">
