@@ -270,12 +270,24 @@ export const getAnalysisStatus = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const db = context.getDb();
-    const { org } = await requireOrg(db, context.user);
-    const rows = await db.asServiceRole.entities.Feedback.filter(
-      { organization_id: org.id, status: { $in: ["pending", "failed", "analyzed"] } },
-      { sort: "-updated_date", limit: 1 }
-    );
-    return { lastFeedbackUpdate: rows[0]?.updated_date || "" };
+    const { org, membership } = await requireOrg(db, context.user);
+    const locationFilter = membership.role === "manager" && membership.location_ids?.length
+      ? { location_id: { $in: membership.location_ids } }
+      : {};
+    const [rows, pendingCount] = await Promise.all([
+      db.asServiceRole.entities.Feedback.filter(
+        { organization_id: org.id, status: { $in: ["pending", "failed", "analyzed"] } },
+        { sort: "-updated_date", limit: 1 }
+      ),
+      ["org_admin", "manager"].includes(membership.role)
+        ? db.asServiceRole.entities.Feedback.count({
+            organization_id: org.id,
+            status: "pending",
+            ...locationFilter,
+          })
+        : Promise.resolve(0),
+    ]);
+    return { lastFeedbackUpdate: rows[0]?.updated_date || "", pendingCount };
   });
 
 export const listFeedback = createServerFn({ method: "POST" })

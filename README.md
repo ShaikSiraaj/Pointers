@@ -224,7 +224,7 @@ Automatically analyses queued feedback from CSV imports and retries records left
 | --- | --- |
 | **Auth** | `Authorization: Bearer <CRON_SECRET>` or header `x-cron-secret: <CRON_SECRET>` |
 | **Batching** | Up to 15 feedback records per run, with at most three analyses in parallel |
-| **Schedule** | Vercel deployments use the included once-per-minute schedule in `vercel.json`; other hosts must call this endpoint from a scheduler |
+| **Schedule** | Vercel Hobby uses the included daily fallback schedule. While an authorized manager is signed in, the app automatically drains the pending queue. Vercel Pro can use a per-minute schedule. |
 
 #### `POST | GET /api/cron/escalate`
 
@@ -690,6 +690,8 @@ Copy `feedback360.env.example` to `.env`.
 
 Groq example: `LLM_PROVIDER=openai`, `LLM_BASE_URL=https://api.groq.com/openai/v1`, `LLM_MODEL=openai/gpt-oss-120b`.
 
+When the provider returns HTTP 429, the feedback remains pending and the queue honors `Retry-After` (capped at 24 hours) before retrying. Actual throughput is bounded by the selected model's RPM and TPM quotas; a 1,000-analysis-per-minute rate is not guaranteed by the application.
+
 Generate `MEMBER_PASSWORD_ENCRYPTION_KEY` with:
 
 ```bash
@@ -724,7 +726,7 @@ Put it behind a reverse proxy that sets `x-forwarded-for` or `x-real-ip`; the pu
 
 ## 17. Scheduled jobs
 
-Vercel deployments use `vercel.json` to run feedback analysis every minute. The hosting plan must support this cron frequency; otherwise, change the schedule to one allowed by the plan. Set `CRON_SECRET` in the deployment environment.
+Vercel Hobby allows cron jobs only once per day, so `vercel.json` uses a daily fallback schedule. An authenticated manager session automatically processes the queue while the app is open. To have server-side queue processing continue with no manager signed in, use a host/plan that supports frequent scheduled jobs and configure `/api/cron/analyze` accordingly. Set `CRON_SECRET` in the deployment environment.
 
 For self-hosted deployments, configure a scheduler to call `/api/cron/analyze` frequently enough to drain the feedback queue. Configure `/api/cron/escalate` separately if scheduled ticket escalation and emerging-issue detection are required.
 

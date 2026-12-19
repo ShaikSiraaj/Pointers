@@ -17,7 +17,7 @@ const MANAGERS = ["org_admin", "manager"];
 const STAFF = ["org_admin", "manager", "department_owner"];
 
 async function markAnalysisFailed(sr, feedbackId, error) {
-  if (error?.status === 409) return;
+  if ([409, 429].includes(error?.status)) return;
   try {
     await sr.entities.Feedback.update(feedbackId, {
       status: "failed",
@@ -105,6 +105,9 @@ export const submitFeedback = createServerFn({ method: "POST" })
       if (error?.status === 409) {
         return { id: feedback.id, reference, analysis: "processing" };
       }
+      if (error?.status === 429) {
+        return { id: feedback.id, reference, analysis: "pending" };
+      }
       await markAnalysisFailed(sr, feedback.id, error);
       return {
         id: feedback.id,
@@ -182,11 +185,26 @@ export const analyzePending = createServerFn({ method: "POST" })
         });
         results.push({ id: feedback.id, ok: true });
       } catch (error) {
+        if (error?.status === 429) {
+          results.push({
+            id: feedback.id,
+            ok: false,
+            retryable: true,
+            retryAfterMs: error.retryAfterMs || 60000,
+            message: error.message,
+          });
+          break;
+        }
         await markAnalysisFailed(sr, feedback.id, error);
         results.push({ id: feedback.id, ok: false, message: error?.message });
       }
     }
-    return { processed: results.length, succeeded: results.filter((r) => r.ok).length, results };
+    return {
+      processed: results.length,
+      succeeded: results.filter((r) => r.ok).length,
+      retryAfterMs: results.find((result) => result.retryable)?.retryAfterMs || 0,
+      results,
+    };
   });
 
 export const routeIssue = createServerFn({ method: "POST" })

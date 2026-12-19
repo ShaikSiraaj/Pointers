@@ -30,9 +30,11 @@ export async function processPendingFeedback(db) {
   const organizations = new Map();
   const results = [];
   let cursor = 0;
+  let retryAfterMs = 0;
 
   await Promise.all(Array.from({ length: Math.min(WORKER_COUNT, pending.length) }, async () => {
     while (cursor < pending.length) {
+      if (retryAfterMs) break;
       const feedback = pending[cursor];
       cursor += 1;
       try {
@@ -58,6 +60,18 @@ export async function processPendingFeedback(db) {
         });
         results.push({ id: feedback.id, ok: true });
       } catch (error) {
+        if (error?.status === 429) {
+          retryAfterMs = Math.max(retryAfterMs, error.retryAfterMs || 60000);
+          results.push({
+            id: feedback.id,
+            ok: false,
+            skipped: true,
+            retryable: true,
+            retryAfterMs: error.retryAfterMs || 60000,
+            message: error.message,
+          });
+          continue;
+        }
         if (error?.status === 409) {
           results.push({ id: feedback.id, ok: false, skipped: true, reason: error.message });
           continue;
@@ -75,6 +89,7 @@ export async function processPendingFeedback(db) {
     succeeded: results.filter((result) => result.ok).length,
     failed: results.filter((result) => !result.ok && !result.skipped).length,
     skipped: results.filter((result) => result.skipped).length,
+    retryAfterMs,
     results,
   };
 }

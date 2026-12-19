@@ -208,7 +208,7 @@ ${feedback.text}
     });
   } catch (error) {
     await sr.entities.Feedback.update(feedback.id, {
-      status: "failed",
+      status: error?.status === 429 ? "pending" : "failed",
       analysis_error: error?.message || "AI analysis failed",
     });
     throw error;

@@ -34,6 +34,23 @@ test("analysis queue stops when a batch returns no pending feedback", async () =
   assert.deepEqual(summary, { processed: 0, succeeded: 0, failed: 0 });
 });
 
+test("analysis queue waits for provider rate limits and retries the same feedback", async () => {
+  let calls = 0;
+  const summary = await runAnalysisQueue(async () => {
+    calls += 1;
+    return calls === 1
+      ? {
+          processed: 1,
+          retryAfterMs: 1,
+          results: [{ id: "feedback-1", ok: false, retryable: true, retryAfterMs: 1 }],
+        }
+      : { processed: 1, results: [{ id: "feedback-1", ok: true }] };
+  });
+
+  assert.equal(calls, 2);
+  assert.deepEqual(summary, { processed: 1, succeeded: 1, failed: 0 });
+});
+
 test("analysis queue stops rather than reprocessing a feedback record", async () => {
   let calls = 0;
   await assert.rejects(

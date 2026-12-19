@@ -131,6 +131,8 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
     } catch (error) {
       if (error?.status === 409) {
         analysis = "processing";
+      } else if (error?.status === 429) {
+        analysis = "pending";
       } else {
         analysis = "failed";
         analysisError = error?.message || "AI analysis failed";
@@ -152,7 +154,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       type: "new_feedback",
       title: "New public feedback received",
       message: `${reference} · ${data.category || "Uncategorised"} · ${
-        analysis === "analyzed" ? "AI analysis complete" : analysis === "processing" ? "AI analysis in progress" : "AI analysis needs retry"
+        analysis === "analyzed" ? "AI analysis complete" : analysis === "processing" ? "AI analysis in progress" : analysis === "pending" ? "AI analysis queued after provider rate limit" : "AI analysis needs retry"
       }`,
       link: analysis === "failed" ? "/analyzer" : `/feedback/${feedback.id}`,
       severity: analysis === "failed" ? "warning" : "info",
