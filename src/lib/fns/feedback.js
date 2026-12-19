@@ -493,7 +493,7 @@ export const updateTicket = createServerFn({ method: "POST" })
       due_date: z.string().max(40).optional(),
       priority_score: z.number().min(0).max(100).optional(),
       resolution_notes: z.string().max(2000).optional(),
-      root_cause_note: z.string().max(2000).optional(),
+      root_cause_note: z.string().max(2000).nullish(),
       hold_reason: z.string().max(1000).optional(),
       acknowledged: z.boolean().optional(),
       comment: z.string().max(1000).optional(),
@@ -570,9 +570,7 @@ export const updateTicket = createServerFn({ method: "POST" })
       throw Object.assign(new Error("Add a measurable reason of at least 10 characters before escalating this ticket."), { status: 400 });
     }
     if (movingToResolved && Number(ticket.escalation_level) >= 3) {
-      const rootCause = data.root_cause_note !== undefined
-        ? data.root_cause_note.trim()
-        : String(ticket.root_cause_note || "").trim();
+      const rootCause = String(data.root_cause_note ?? ticket.root_cause_note ?? "").trim();
       if (rootCause.length < 10) {
         throw Object.assign(
           new Error("A root-cause note of at least 10 characters is required before resolving an L3 ticket."),
@@ -686,7 +684,7 @@ export const updateTicket = createServerFn({ method: "POST" })
       history.push({ at: now, by: profile.full_name, action: `Priority set to ${data.priority_score}`, note: "" });
     }
     if (data.resolution_notes !== undefined) patch.resolution_notes = data.resolution_notes;
-    if (data.root_cause_note !== undefined) patch.root_cause_note = data.root_cause_note;
+    if (data.root_cause_note !== undefined) patch.root_cause_note = data.root_cause_note ?? "";
     for (const field of [
       "estimated_customers_affected",
       "affected_branch_count",

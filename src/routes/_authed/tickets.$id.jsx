@@ -341,7 +341,11 @@ function TicketDetailPage() {
                 <div className="mt-2 flex flex-wrap gap-2">
                   <Button
                     size="sm"
-                    onClick={() => update.mutate({ resolution_notes: notes || t.resolution_notes, root_cause_note: rootCause || t.root_cause_note, status: "Resolved" })}
+                    onClick={() => update.mutate({
+                      resolution_notes: notes || t.resolution_notes,
+                      root_cause_note: rootCause || t.root_cause_note || "",
+                      status: "Resolved",
+                    })}
                     disabled={
                       noteDraft.trim().length < 10 ||
                       ((t.escalation_level || 0) >= 3 && (rootCause || t.root_cause_note || "").trim().length < 10) ||
