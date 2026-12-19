@@ -20,6 +20,8 @@ export async function sendLoggedEmail(db, {
   subject,
   html,
   text,
+  fromEmail,
+  fromName,
   idempotencyKey,
   link,
   severity = "info",
@@ -58,7 +60,7 @@ export async function sendLoggedEmail(db, {
   }
 
   try {
-    await deliver({ to: email, subject, html, text });
+    await deliver({ to: email, subject, html, text, fromEmail, fromName });
   } catch (error) {
     const failureReason = safeFailureReason(error);
     try {
@@ -136,7 +138,13 @@ function ticketDetails(ticket, location) {
   };
 }
 
-export async function sendTicketCreatedEmails(db, { org, ticket, feedback }, { deliver = sendEmail } = {}) {
+export async function sendTicketCreatedEmails(db, {
+  org,
+  ticket,
+  feedback,
+  fromEmail,
+  fromName,
+}, { deliver = sendEmail } = {}) {
   try {
     const location = await findLocation(db, ticket.location_id);
     const details = ticketDetails(ticket, location);
@@ -162,6 +170,8 @@ export async function sendTicketCreatedEmails(db, { org, ticket, feedback }, { d
         idempotencyKey: `${org.id}:${ticket.id}:email:ticket_assigned`,
         link: `/tickets/${ticket.id}`,
         severity: ticket.severity === "Critical" ? "critical" : "info",
+        fromEmail,
+        fromName,
         deliver,
       }));
     } else {
@@ -185,6 +195,8 @@ export async function sendTicketCreatedEmails(db, { org, ticket, feedback }, { d
         ...confirmation,
         idempotencyKey: `${org.id}:${ticket.id}:email:feedback_confirmation`,
         link: "",
+        fromEmail,
+        fromName,
         deliver,
       }));
     } else {

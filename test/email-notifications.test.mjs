@@ -82,6 +82,8 @@ test("ticket creation emails the assigned employee and an opted-in customer", as
   await sendTicketCreatedEmails(db, {
     org,
     ticket,
+    fromEmail: "manager@example.com",
+    fromName: "Organization Manager",
     feedback: {
       submitter_name: "Customer One",
       submitter_email: "customer@example.com",
@@ -96,6 +98,8 @@ test("ticket creation emails the assigned employee and an opted-in customer", as
     "customer@example.com",
     "employee@example.com",
   ]);
+  assert.deepEqual(sent.map((message) => message.fromEmail), ["manager@example.com", "manager@example.com"]);
+  assert.deepEqual(sent.map((message) => message.fromName), ["Organization Manager", "Organization Manager"]);
   assert.match(sent.find((message) => message.to === ticket.owner_email).subject, /TKT-202612-0001/);
   assert.match(sent.find((message) => message.to === "customer@example.com").html, /Central Store/);
   assert.match(sent.find((message) => message.to === ticket.owner_email).html, /&lt;damaged&gt;/);
