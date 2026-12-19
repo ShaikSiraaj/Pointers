@@ -165,7 +165,7 @@ sequenceDiagram
 - **Multi-tenant by `organization_id`.** Every row carries an organisation id and every server function resolves the caller's organisation and membership first.
 - **Typed RPC instead of hand-written REST.** Server functions give end-to-end types, validation and middleware. The only plain HTTP route is the cron endpoint.
 - **Idempotent background work.** Escalation sweeps use a database lease lock, and notifications, tickets, alerts and AI analyses use idempotency keys with unique indexes.
-- **Additive migrations.** `0002` and `0003` only add columns and tables, so existing installs upgrade safely.
+- **Additive migrations.** `0002` through `0005` add columns and tables without dropping existing data.
 
 ---
 
@@ -578,7 +578,8 @@ Other rules worth knowing:
 │   ├── 0001_schema.sql           Core tables, RLS, profile trigger, storage bucket
 │   ├── 0002_escalation.sql       Escalation columns and events
 │   ├── 0003_assignment_intelligence.sql  Assignments, QR points, reviews, locks, rate limits
-│   └── 0004_member_password.sql           Encrypted organization default member password
+│   ├── 0004_member_password.sql           Encrypted organization default member password
+│   └── 0005_ticket_original_due_date.sql   Preserve ticket's initial due date for escalation notices
 ├── src/
 │   ├── start.js                  Global request and function middleware
 │   ├── router.jsx                Router + query client + SSR integration
@@ -625,7 +626,7 @@ Other rules worth knowing:
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor → New query**, and run in order:
    `supabase/migrations/0001_schema.sql`, then `0002_escalation.sql`, `0003_assignment_intelligence.sql`,
-   and `0004_member_password.sql`. Existing installations should run migrations they have not applied yet.
+   `0004_member_password.sql`, and `0005_ticket_original_due_date.sql`. Existing installations should run migrations they have not applied yet.
 3. **Project Settings → API**: copy the Project URL, the `anon` key and the `service_role` key.
 4. **Authentication → Providers → Email**: for quick local testing turn **Confirm email** off. If you keep it on, edit **Email Templates → Confirm signup** to include `{{ .Token }}` so people receive the 6-digit code the sign-up screen asks for.
 5. **Authentication → URL Configuration**: set Site URL to `http://localhost:3000` and add your production domain under Redirect URLs later.
@@ -673,6 +674,12 @@ Copy `feedback360.env.example` to `.env`.
 | `SUPABASE_SERVICE_ROLE_KEY` | Yes | **Server only** | Full database access. Never expose or commit it. Also used to hash IPs for rate limiting |
 | `MEMBER_PASSWORD_ENCRYPTION_KEY` | When using organization default passwords | **Server only** | Base64-encoded 32-byte encryption key; keep stable and secret so saved passwords remain decryptable |
 | `CRON_SECRET` | Yes for cron | **Server only** | Long random string that authorises `/api/cron/escalate` |
+| `SMTP_HOST` | For email notifications | **Server only** | SMTP server hostname |
+| `SMTP_PORT` | For email notifications | **Server only** | SMTP port (465 uses implicit TLS; other ports use STARTTLS when available) |
+| `SMTP_USERNAME` | Optional | **Server only** | SMTP username; configure together with `SMTP_PASSWORD` |
+| `SMTP_PASSWORD` | Optional | **Server only** | SMTP password; configure together with `SMTP_USERNAME` |
+| `EMAIL_FROM` | For email notifications | **Server only** | Valid sender email address |
+| `EMAIL_FROM_NAME` | No | **Server only** | Sender display name |
 | `LLM_PROVIDER` | No | Server | `anthropic` (default) or `openai` |
 | `LLM_API_KEY` | Yes for AI | **Server only** | Provider API key |
 | `LLM_MODEL` | No | Server | Overrides the default model |
@@ -687,6 +694,8 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
 ```
 
 Changing this key makes existing organization default passwords unreadable. Set the same secret in local and deployed server environments; it is never needed by the browser.
+
+Set the SMTP variables in the server's `.env` file and in the deployment platform's server environment to enable assignment, customer-confirmation, and escalation emails. Keep SMTP credentials server-only; an email delivery failure is recorded in `notifications` and does not undo ticket creation or escalation.
 
 ---
 

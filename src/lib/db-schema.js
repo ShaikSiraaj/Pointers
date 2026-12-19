@@ -49,6 +49,7 @@ export const COLUMNS = {
     "department_name",
     "description",
     "due_date",
+    "original_due_date",
     "owner_membership_id",
     "backup_owner_membership_id",
     "assignment_source",
