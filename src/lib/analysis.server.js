@@ -468,10 +468,33 @@ function safeParse(text) {
   }
 }
 
-export async function createTicketForIssue(db, { org, issue, feedback, actor, automatic = false, proof = null }) {
+async function notifyTicketCreatedByEmail(db, { org, ticket, feedback }) {
+  try {
+    const { sendTicketCreatedEmails } = await import("./email-notifications.server.js");
+    await sendTicketCreatedEmails(db, { org, ticket, feedback });
+  } catch (error) {
+    console.error("Could not prepare ticket creation email notifications.", { ticketId: ticket?.id, error });
+  }
+}
+
+export async function createTicketForIssue(db, {
+  org,
+  issue,
+  feedback,
+  actor,
+  automatic = false,
+  proof = null,
+  sendEmails = true,
+}) {
   const sr = db.asServiceRole;
   if (!issue || !issue.actionable) return null;
-  if (issue.ticket_id) return null;
+  if (issue.ticket_id) {
+    if (sendEmails) {
+      const existingTicket = await sr.entities.ActionTicket.get(issue.ticket_id).catch(() => null);
+      if (existingTicket) await notifyTicketCreatedByEmail(db, { org, ticket: existingTicket, feedback });
+    }
+    return null;
+  }
 
   const existing = await sr.entities.ActionTicket.filter({
     organization_id: org.id,
@@ -479,6 +502,9 @@ export async function createTicketForIssue(db, { org, issue, feedback, actor, au
   });
   if (existing.length) {
     await sr.entities.ExtractedIssue.update(issue.id, { ticket_id: existing[0].id, status: "Ticketed" });
+    if (sendEmails) {
+      await notifyTicketCreatedByEmail(db, { org, ticket: existing[0], feedback });
+    }
     return existing[0];
   }
 
@@ -539,6 +565,7 @@ export async function createTicketForIssue(db, { org, issue, feedback, actor, au
     severity: issue.severity,
     priority_score: issue.priority_score,
     due_date: due,
+    original_due_date: due,
     created_at: now.toISOString(),
     sla_cycle_started_at: now.toISOString(),
     verification_status: "Pending",
@@ -577,10 +604,14 @@ export async function createTicketForIssue(db, { org, issue, feedback, actor, au
     }, { limit: 1 }))[0];
     if (!duplicate) throw error;
     await sr.entities.ExtractedIssue.update(issue.id, { ticket_id: duplicate.id, status: "Ticketed" });
+    if (sendEmails) {
+      await notifyTicketCreatedByEmail(db, { org, ticket: duplicate, feedback });
+    }
     return duplicate;
   }
 
   await sr.entities.ExtractedIssue.update(issue.id, { ticket_id: ticket.id, status: "Ticketed" });
+  if (sendEmails) await notifyTicketCreatedByEmail(db, { org, ticket, feedback });
 
   const deptMembers = await sr.entities.Membership.filter({
     organization_id: org.id,

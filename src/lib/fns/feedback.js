@@ -439,18 +439,36 @@ export const createTicket = createServerFn({ method: "POST" })
       issue: prepared,
       feedback,
       actor: { email: context.user.email, full_name: profile.full_name },
+      sendEmails: false,
     });
     if (!ticket) throw Object.assign(new Error("The ticket could not be created."), { status: 500 });
 
     const patch = {};
-    if (data.owner_email) patch.owner_email = data.owner_email;
+    if (data.owner_email) {
+      patch.owner_email = data.owner_email;
+      patch.owner_name = data.owner_name || data.owner_email;
+    }
     if (data.owner_name) patch.owner_name = data.owner_name;
-    if (data.due_date) patch.due_date = data.due_date;
+    if (data.due_date) {
+      patch.due_date = data.due_date;
+      patch.original_due_date = data.due_date;
+    }
+    if (data.owner_email) {
+      patch.assigned_at = new Date().toISOString();
+      patch.assigned_by_email = context.user.email;
+    }
+    let finalTicket = ticket;
     if (Object.keys(patch).length) {
-      await sr.entities.ActionTicket.update(ticket.id, {
+      finalTicket = await sr.entities.ActionTicket.update(ticket.id, {
         ...patch,
         status: data.owner_email ? "Assigned" : ticket.status,
       });
+    }
+    try {
+      const { sendTicketCreatedEmails } = await import("@/lib/email-notifications.server");
+      await sendTicketCreatedEmails(db, { org, ticket: finalTicket, feedback });
+    } catch (error) {
+      console.error("Could not prepare ticket creation email notifications.", { ticketId: finalTicket.id, error });
     }
     return { id: ticket.id, ticket_number: ticket.ticket_number };
   });
@@ -726,6 +744,28 @@ export const updateTicket = createServerFn({ method: "POST" })
     }
     patch.history = history;
     await sr.entities.ActionTicket.update(ticket.id, patch);
+
+    if (patch.status === "Escalated" && !["Resolved", "Verified", "Closed"].includes(ticket.status)) {
+      try {
+        const { resolveEscalationTargets } = await import("@/lib/escalation.server");
+        const { sendTicketEscalationEmails } = await import("@/lib/email-notifications.server");
+        const level = Number(patch.escalation_level) || 1;
+        const targets = await resolveEscalationTargets(db, org, { ...ticket, ...patch });
+        const recipients = await staffEmails(db, org.id, ["org_admin", "manager"]);
+        await sendTicketEscalationEmails(db, {
+          org,
+          ticket: { ...ticket, ...patch },
+          level,
+          targets,
+          recipients,
+          reason: patch.escalation_reason,
+          idempotencyKey: `${org.id}:${ticket.id}:manual:L${level}:${now}`,
+          escalationDate: now,
+        });
+      } catch (error) {
+        console.error("Could not prepare manual escalation email notifications.", { ticketId: ticket.id, error });
+      }
+    }
 
     if (patch.status && ["Resolved", "Verified"].includes(patch.status)) {
       await notifyStaff(db, {
