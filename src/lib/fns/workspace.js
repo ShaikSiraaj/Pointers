@@ -278,8 +278,16 @@ export const listFeedback = createServerFn({ method: "POST" })
       : null;
     const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
 
+    const feedbackFilter = {
+      organization_id: org.id,
+      ...locationFilter,
+      ...(f.status ? { status: f.status } : {}),
+    };
     const [rowsRaw, locationsRaw, departmentsRaw, issuesRaw, ticketsRaw, assignmentsRaw] = await Promise.all([
-      sr.entities.Feedback.filter({ organization_id: org.id, ...locationFilter }, { sort: "-submitted_at", limit: 300 }),
+      sr.entities.Feedback.filter(feedbackFilter, {
+        sort: "-submitted_at",
+        limit: f.status ? 5000 : 300,
+      }),
       sr.entities.Location.filter(
         scopedLocationIds
           ? { organization_id: org.id, id: { $in: scopedLocationIds } }

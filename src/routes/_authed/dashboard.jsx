@@ -13,6 +13,7 @@ import RecentFeedbackTable from "@/components/dashboard/RecentFeedbackTable";
 import { AlertsPanel, PendingAnalysisBanner, PriorityQueue, RecurringPanel } from "@/components/dashboard/SidePanels";
 import { getDashboard } from "@/lib/fns/workspace";
 import { analyzePending, detectEmerging } from "@/lib/fns/feedback";
+import { runAnalysisQueue } from "@/lib/analysis-queue";
 import { usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
 import { formatDate } from "@/lib/ui";
 
@@ -27,6 +28,7 @@ function DashboardPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const [filters, setFilters] = useState({ days: 30 });
+  const [analysisProgress, setAnalysisProgress] = useState(0);
 
   const openMetric = (metric) =>
     navigate({ to: "/insights/$metric", params: { metric }, search: { days: filters.days } });
@@ -49,12 +51,22 @@ function DashboardPage() {
   });
 
   const runAnalysis = useMutation({
-    mutationFn: () => analyzePending({ data: { limit: 3 } }),
+    mutationFn: () =>
+      runAnalysisQueue(
+        (limit) => analyzePending({ data: { limit } }),
+        setAnalysisProgress
+      ),
     onSuccess: (result) => {
-      toast.success(`Analysed ${result.succeeded} of ${result.processed} feedback records`);
-      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      toast.success(
+        `Analysed ${result.processed} feedback records: ${result.succeeded} succeeded, ${result.failed} failed`
+      );
     },
     onError: (error) => toast.error(error.message || "Analysis failed"),
+    onSettled: () => {
+      setAnalysisProgress(0);
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      queryClient.invalidateQueries({ queryKey: ["analyzer"] });
+    },
   });
 
   const data = dashboard.data;
@@ -123,6 +135,7 @@ function DashboardPage() {
             <PendingAnalysisBanner
               count={kpis.pending}
               running={runAnalysis.isPending}
+              progress={analysisProgress}
               onRun={() => runAnalysis.mutate()}
             />
           )}

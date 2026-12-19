@@ -16,6 +16,17 @@ import { SEVERITY_FACTOR } from "@/lib/taxonomy";
 const MANAGERS = ["org_admin", "manager"];
 const STAFF = ["org_admin", "manager", "department_owner"];
 
+async function markAnalysisFailed(sr, feedbackId, error) {
+  try {
+    await sr.entities.Feedback.update(feedbackId, {
+      status: "failed",
+      analysis_error: error?.message || "AI analysis failed",
+    });
+  } catch (statusError) {
+    console.error(`Could not mark feedback ${feedbackId} as failed after analysis.`, statusError);
+  }
+}
+
 export const submitFeedback = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(
@@ -90,6 +101,7 @@ export const submitFeedback = createServerFn({ method: "POST" })
       });
       return { id: feedback.id, reference, analysis: "analyzed" };
     } catch (error) {
+      await markAnalysisFailed(sr, feedback.id, error);
       return {
         id: feedback.id,
         reference,
@@ -120,17 +132,21 @@ export const analyzeFeedback = createServerFn({ method: "POST" })
       );
     }
     const { analyzeFeedbackRecord } = await import("@/lib/analysis.server");
-    const result = await analyzeFeedbackRecord(db, {
-      feedback,
-      org,
-      actor: { email: context.user.email, full_name: profile.full_name },
-    });
-    return result;
+    try {
+      return await analyzeFeedbackRecord(db, {
+        feedback,
+        org,
+        actor: { email: context.user.email, full_name: profile.full_name },
+      });
+    } catch (error) {
+      await markAnalysisFailed(sr, feedback.id, error);
+      throw error;
+    }
   });
 
 export const analyzePending = createServerFn({ method: "POST" })
   .middleware([requireUser])
-  .validator(z.object({ limit: z.number().min(1).max(5).optional() }).optional())
+  .validator(z.object({ limit: z.number().int().min(1).max(5).optional() }).optional())
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
@@ -141,12 +157,12 @@ export const analyzePending = createServerFn({ method: "POST" })
         { status: 400 }
       );
     }
-    const limit = data?.limit || 3;
+    const limit = data?.limit || 5;
     const locationFilter = membership.role === "manager" && membership.location_ids?.length
       ? { location_id: { $in: membership.location_ids } }
       : {};
     const pending = (await sr.entities.Feedback.filter(
-      { organization_id: org.id, status: { $in: ["pending", "failed"] }, ...locationFilter },
+      { organization_id: org.id, status: "pending", ...locationFilter },
       { sort: "created_date", limit }
     )).filter((feedback) => canAccessTicket(membership, feedback)).slice(0, limit);
 
@@ -162,6 +178,7 @@ export const analyzePending = createServerFn({ method: "POST" })
         });
         results.push({ id: feedback.id, ok: true });
       } catch (error) {
+        await markAnalysisFailed(sr, feedback.id, error);
         results.push({ id: feedback.id, ok: false, message: error?.message });
       }
     }
