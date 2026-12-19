@@ -4,6 +4,8 @@ import { Menu, X } from "lucide-react";
 import Logo from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/LanguageContext";
+import LanguageSelector from "@/components/app/LanguageSelector";
 
 const links = [
   { label: "Platform", href: "#features" },
@@ -14,6 +16,7 @@ const links = [
 ];
 
 export default function LandingHeader() {
+  const { t } = useLanguage();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
 
@@ -45,17 +48,21 @@ export default function LandingHeader() {
               href={link.href}
               className="rounded-lg px-3 py-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
-              {link.label}
+              {t(link.label)}
             </a>
           ))}
         </nav>
 
         <div className="hidden items-center gap-2 md:flex">
+          <LanguageSelector />
+          <Button asChild variant="outline" size="sm" className="font-medium">
+            <Link to="/track">{t("Track feedback")}</Link>
+          </Button>
           <Button asChild variant="ghost" size="sm" className="font-medium">
-            <Link to="/login">Login</Link>
+            <Link to="/login">{t("Login")}</Link>
           </Button>
           <Button asChild size="sm" className="rounded-full px-5">
-            <Link to="/register">Get started</Link>
+            <Link to="/register">{t("Get started")}</Link>
           </Button>
         </div>
 
@@ -63,7 +70,7 @@ export default function LandingHeader() {
           type="button"
           className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground md:hidden"
           onClick={() => setOpen((v) => !v)}
-          aria-label="Toggle navigation"
+          aria-label={t("Open navigation")}
         >
           {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -79,16 +86,20 @@ export default function LandingHeader() {
                 onClick={() => setOpen(false)}
                 className="rounded-lg px-2 py-2.5 text-sm font-medium text-muted-foreground"
               >
-                {link.label}
+                {t(link.label)}
               </a>
             ))}
           </div>
+          <Button asChild variant="outline" className="mt-3 w-full">
+            <Link to="/track" onClick={() => setOpen(false)}>{t("Track feedback")}</Link>
+          </Button>
           <div className="mt-3 flex gap-2">
+            <LanguageSelector compact />
             <Button asChild variant="outline" className="flex-1">
-              <Link to="/login">Login</Link>
+              <Link to="/login">{t("Login")}</Link>
             </Button>
             <Button asChild className="flex-1">
-              <Link to="/register">Get started</Link>
+              <Link to="/register">{t("Get started")}</Link>
             </Button>
           </div>
         </div>
