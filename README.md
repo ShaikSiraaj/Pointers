@@ -165,7 +165,7 @@ sequenceDiagram
 - **Multi-tenant by `organization_id`.** Every row carries an organisation id and every server function resolves the caller's organisation and membership first.
 - **Typed RPC instead of hand-written REST.** Server functions give end-to-end types, validation and middleware. The only plain HTTP routes are the secret-protected cron endpoints.
 - **Idempotent background work.** Escalation sweeps use a database lease lock, and notifications, tickets, alerts and AI analyses use idempotency keys with unique indexes.
-- **Additive migrations.** `0002` through `0005` add columns and tables without dropping existing data.
+- **Additive migrations.** `0002` through `0006` add columns and tables without dropping existing data.
 
 ---
 
@@ -589,7 +589,8 @@ Other rules worth knowing:
 │   ├── 0002_escalation.sql       Escalation columns and events
 │   ├── 0003_assignment_intelligence.sql  Assignments, QR points, reviews, locks, rate limits
 │   ├── 0004_member_password.sql           Encrypted organization default member password
-│   └── 0005_ticket_original_due_date.sql   Preserve ticket's initial due date for escalation notices
+│   ├── 0005_ticket_original_due_date.sql   Preserve ticket's initial due date for escalation notices
+│   └── 0006_email_notification_delivery.sql  Email delivery status and idempotency fields
 ├── src/
 │   ├── start.js                  Global request and function middleware
 │   ├── router.jsx                Router + query client + SSR integration
@@ -636,7 +637,8 @@ Other rules worth knowing:
 1. Create a project at [supabase.com](https://supabase.com).
 2. Open **SQL Editor → New query**, and run in order:
    `supabase/migrations/0001_schema.sql`, then `0002_escalation.sql`, `0003_assignment_intelligence.sql`,
-   `0004_member_password.sql`, and `0005_ticket_original_due_date.sql`. Existing installations should run migrations they have not applied yet.
+   `0004_member_password.sql`, `0005_ticket_original_due_date.sql`, and `0006_email_notification_delivery.sql`.
+   Existing installations should run migrations they have not applied yet.
 3. **Project Settings → API**: copy the Project URL, the `anon` key and the `service_role` key.
 4. **Authentication → Providers → Email**: for quick local testing turn **Confirm email** off. If you keep it on, edit **Email Templates → Confirm signup** to include `{{ .Token }}` so people receive the 6-digit code the sign-up screen asks for.
 5. **Authentication → URL Configuration**: set Site URL to `http://localhost:3000` and add your production domain under Redirect URLs later.
