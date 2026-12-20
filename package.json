@@ -9,9 +9,10 @@
     "start": "node --env-file=.env .output/server/index.mjs",
     "lint": "eslint . --quiet",
     "test": "node --test test/*.test.mjs",
-    "test:coverage": "c8 --reporter=text --reporter=html --check-coverage --lines=60 node --test test/*.test.mjs",
-    "evidence": "node scripts/generate-phase2-evidence.mjs && node scripts/evaluate-phase2.mjs",
-    "performance": "node scripts/performance-phase2.mjs",
+    "test:coverage": "node scripts/test-with-coverage.mjs",
+    "test:integration": "node --test test/e2e-smoke.test.mjs",
+    "benchmark": "node scripts/performance-benchmark.mjs",
+    "setup": "node scripts/setup.mjs",
     "lint:fix": "eslint . --fix",
     "import-data": "node --env-file=.env scripts/import-data.mjs"
   },
@@ -82,8 +83,10 @@
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.171.0",
     "vaul": "^1.1.2",
+    "zod": "~4.6.7",
+    "@supabase/supabase-js": "^2.45.0",
     "xlsx": "^0.18.5",
-    "zod": "~4.6.7"
+    "nodemailer": "^10.6.8"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",

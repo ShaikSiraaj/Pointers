@@ -149,3 +149,10 @@ test("new migration adds public feedback and sweep concurrency safeguards", asyn
   assert.match(sql, /create or replace function public\.release_escalation_sweep/);
   assert.doesNotMatch(sql, /drop table|truncate table/i);
 });
+
+test("member password migration adds encrypted organization settings without destructive operations", async () => {
+  const sql = await readFile(new URL("../supabase/migrations/0004_member_password.sql", import.meta.url), "utf8");
+  assert.match(sql, /alter table public\.organizations/i);
+  assert.match(sql, /add column if not exists default_member_password_encrypted text/i);
+  assert.doesNotMatch(sql, /drop table|truncate table|drop column/i);
+});

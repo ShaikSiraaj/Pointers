@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { logAudit, makeReference, requireOrg } from "@/lib/workspace-core";
+import { canAccessLocation, requireOrganizationWideManager } from "@/lib/access-scope";
 
 const ADMIN = ["org_admin"];
 const MANAGERS = ["org_admin", "manager"];
@@ -286,7 +287,8 @@ export const importLocations = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const rows = (await readRows(db, data, LOCATION_SCHEMA)).map(normalize);
     if (rows.length > MAX_ROWS) {
       throw Object.assign(new Error(`Import at most ${MAX_ROWS} branches at a time.`), { status: 400 });
@@ -367,7 +369,7 @@ export const importFeedback = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const rows = (await readRows(db, data, FEEDBACK_SCHEMA)).map(normalize);
     if (rows.length > MAX_ROWS) {
       throw Object.assign(new Error(`Import at most ${MAX_ROWS} feedback rows at a time.`), { status: 400 });
@@ -392,7 +394,7 @@ export const importFeedback = createServerFn({ method: "POST" })
 
     for (let index = 0; index < rows.length; index += 1) {
       const row = rows[index];
-      const body = text(row, "text", "feedback", "comment", "comments", "review", "message", "remarks", "description");
+      const body = text(row, "text", "feedback", "feedbacktext", "comment", "comments", "review", "message", "remarks", "description");
       if (body.length < 5) {
         errors.push({ row: index + 2, message: "Feedback text is required (minimum 5 characters)" });
         continue;
@@ -408,6 +410,10 @@ export const importFeedback = createServerFn({ method: "POST" })
       const location = locationKey
         ? locByName.get(locationKey.toLowerCase()) || locByCode.get(locationKey.toLowerCase())
         : null;
+      if (membership.role === "manager" && !canAccessLocation(membership, location?.id)) {
+        errors.push({ row: index + 2, message: "Feedback must match one of your assigned locations." });
+        continue;
+      }
 
       const departmentName = text(row, "department", "team");
       const department = category?.department_id

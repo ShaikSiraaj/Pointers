@@ -119,6 +119,7 @@ function DepartmentsPage() {
           description="Upload a CSV or Excel sheet of categories. Rows are matched by category name, so re-importing updates them instead of duplicating. Missing departments are created automatically."
           columns="category, department, subcategories, min_severity, resolution_deadline_hours, escalation_after_hours, sensitive"
           cta="Import taxonomy"
+          uploadExcel
           onImport={async (payload) => {
             const summary = await importTaxonomy({ data: payload });
             await reload();

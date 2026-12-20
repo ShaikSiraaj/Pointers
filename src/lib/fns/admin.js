@@ -1,13 +1,57 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
+import { getAdmin } from "@/lib/db.server";
 import { logAudit, requireOrg } from "@/lib/workspace-core";
+import {
+  decryptOrganizationPassword,
+  encryptOrganizationPassword,
+  provisionMemberLogin,
+} from "@/lib/member-password.server";
+import { canAccessLocation, requireOrganizationWideManager } from "@/lib/access-scope";
+import { MEMBER_ROLES, normalizeMemberRole } from "@/lib/member-import";
 import { DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS, domainForType, taxonomyFor } from "@/lib/taxonomy";
 
 const ADMIN = ["org_admin"];
 const MANAGERS = ["org_admin", "manager"];
 const Id = z.object({ id: z.string().min(1).max(100) });
 const shortCode = (prefix) => `${prefix}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+const MemberImportPayload = z.object({
+  rows: z.array(z.record(z.string(), z.unknown())).min(1).max(500),
+  filename: z.string().max(200).optional(),
+});
+
+function normalizeMemberImportRow(row) {
+  return Object.fromEntries(
+    Object.entries(row || {}).map(([key, value]) => [String(key).toLowerCase().replace(/[^a-z0-9]/g, ""), value])
+  );
+}
+
+function memberImportText(row, ...names) {
+  for (const name of names) {
+    const value = row[name.toLowerCase().replace(/[^a-z0-9]/g, "")];
+    if (value !== undefined && value !== null && String(value).trim()) return String(value).trim();
+  }
+  return "";
+}
+
+function memberImportValues(value) {
+  return String(value || "")
+    .split(/[;,|]/)
+    .map((item) => item.trim())
+    .filter((item) => item && item.toLowerCase() !== "all");
+}
+
+function resolveMemberIds(value, valuesByName) {
+  const ids = [];
+  const missing = [];
+  for (const valuePart of memberImportValues(value)) {
+    const match = valuesByName.get(valuePart.toLowerCase());
+    if (!match) missing.push(valuePart);
+    else if (!ids.includes(match.id)) ids.push(match.id);
+  }
+  return { ids, missing };
+}
 
 export const updateProfile = createServerFn({ method: "POST" })
   .middleware([requireUser])
@@ -47,25 +91,52 @@ export const saveSettings = createServerFn({ method: "POST" })
       escalation_config: z.record(z.string(), z.unknown()).optional(),
       ai_provider: z.enum(["builtin", "external"]).optional(),
       external_api_url: z.string().trim().max(500).optional(),
+      default_member_password: z.string().max(128).optional(),
+      clear_default_member_password: z.boolean().optional(),
     })
   )
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const { org, profile } = await requireOrg(db, context.user, ADMIN);
-    if (data.priority_weights) {
-      const total = Object.values(data.priority_weights).reduce((a, b) => a + Number(b), 0);
+    const {
+      default_member_password,
+      clear_default_member_password,
+      ...settings
+    } = data;
+    if (default_member_password && (
+      default_member_password.length < 12 ||
+      Buffer.byteLength(default_member_password, "utf8") > 72
+    )) {
+      throw Object.assign(new Error("The default member password must be at least 12 characters and no more than 72 UTF-8 bytes."), { status: 400 });
+    }
+    if (clear_default_member_password && default_member_password) {
+      throw Object.assign(new Error("Enter a new default password or clear the current one, not both."), { status: 400 });
+    }
+    if (settings.priority_weights) {
+      const total = Object.values(settings.priority_weights).reduce((a, b) => a + Number(b), 0);
       if (Math.abs(total - 1) > 0.011) throw Object.assign(new Error("Weights must add up to 1.00"), { status: 400 });
     }
-    await db.asServiceRole.entities.Organization.update(org.id, data);
+    const patch = { ...settings };
+    if (clear_default_member_password) {
+      patch.default_member_password_encrypted = null;
+    } else if (default_member_password) {
+      patch.default_member_password_encrypted = encryptOrganizationPassword(default_member_password);
+    }
+    await db.asServiceRole.entities.Organization.update(org.id, patch);
     await logAudit(db, {
       orgId: org.id,
       actor: profile,
       action: "settings.updated",
       entityType: "Organization",
       entityId: org.id,
-      details: `Updated: ${Object.keys(data).join(", ")}`,
+      details: `Updated: ${Object.keys(patch).join(", ")}`,
     });
-    return { ok: true };
+    return {
+      ok: true,
+      has_default_member_password: clear_default_member_password
+        ? false
+        : Boolean(default_member_password || org.default_member_password_encrypted),
+    };
   });
 
 export const seedDemo = createServerFn({ method: "POST" })
@@ -214,7 +285,8 @@ export const saveLocation = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const { id, ...fields } = data;
     fields.manager_email = String(fields.manager_email || "").trim() || profile.email;
     let record;
@@ -243,7 +315,8 @@ export const saveLocationDepartmentAssignment = createServerFn({ method: "POST" 
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const [location, department] = await Promise.all([
       sr.entities.Location.get(data.location_id).catch(() => null),
       sr.entities.Department.get(data.department_id).catch(() => null),
@@ -307,10 +380,13 @@ export const saveFeedbackPoint = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const location = await sr.entities.Location.get(data.location_id).catch(() => null);
     if (!location || location.organization_id !== org.id) {
       throw Object.assign(new Error("Location not found."), { status: 404 });
+    }
+    if (!canAccessLocation(membership, location.id)) {
+      throw Object.assign(new Error("This location is outside your assigned scope."), { status: 403 });
     }
     const fields = { name: data.name, active: data.active !== false };
     let point;
@@ -349,10 +425,13 @@ export const saveOperationalEvent = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const location = await sr.entities.Location.get(data.location_id).catch(() => null);
     if (!location || location.organization_id !== org.id) {
       throw Object.assign(new Error("Location not found."), { status: 404 });
+    }
+    if (!canAccessLocation(membership, location.id)) {
+      throw Object.assign(new Error("This location is outside your assigned scope."), { status: 403 });
     }
     const event = await sr.entities.OperationalEvent.create({
       organization_id: org.id,
@@ -383,10 +462,13 @@ export const saveLocationDailyMetric = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
     const location = await sr.entities.Location.get(data.location_id).catch(() => null);
     if (!location || location.organization_id !== org.id) {
       throw Object.assign(new Error("Location not found."), { status: 404 });
+    }
+    if (!canAccessLocation(membership, location.id)) {
+      throw Object.assign(new Error("This location is outside your assigned scope."), { status: 403 });
     }
     const validDate = new Date(`${data.metric_date}T00:00:00.000Z`);
     if (!Number.isFinite(validDate.getTime()) || validDate.toISOString().slice(0, 10) !== data.metric_date) {
@@ -536,16 +618,297 @@ export const saveMember = createServerFn({ method: "POST" })
     const dupes = await sr.entities.Membership.filter({ organization_id: org.id, user_email: email });
     if (dupes.length) throw Object.assign(new Error("That person is already a member."), { status: 409 });
     const known = await sr.entities.User.filter({ email });
-    const record = await sr.entities.Membership.create({
-      ...fields,
-      organization_id: org.id,
-      user_email: email,
-      user_id: known[0]?.id || "",
-      full_name: data.full_name || email,
-      status: known.length ? "active" : "invited",
+    const { record, temporaryPassword, usedOrganizationDefault } = await provisionMemberLogin({
+      authAdmin: getAdmin().auth.admin,
+      email,
+      fullName: data.full_name || email,
+      existingUser: known[0],
+      defaultPassword: org.default_member_password_encrypted
+        ? decryptOrganizationPassword(org.default_member_password_encrypted)
+        : undefined,
+      createMembership: ({ userId, status }) =>
+        sr.entities.Membership.create({
+          ...fields,
+          organization_id: org.id,
+          user_email: email,
+          user_id: userId,
+          full_name: data.full_name || email,
+          status,
+        }),
     });
-    await logAudit(db, { orgId: org.id, actor: profile, action: "member.invited", entityType: "Membership", entityId: record.id, details: email });
-    return { invited: !known.length, record };
+    await logAudit(db, { orgId: org.id, actor: profile, action: "member.created", entityType: "Membership", entityId: record.id, details: email });
+    return { invited: false, temporaryPassword, usedOrganizationDefault, record };
+  });
+
+export const importMembers = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(MemberImportPayload)
+  .handler(async ({ data, context }) => {
+    const db = context.getDb();
+    const sr = db.asServiceRole;
+    const { org, profile } = await requireOrg(db, context.user, ADMIN);
+    const departments = await sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 });
+    const locations = await sr.entities.Location.filter({ organization_id: org.id }, { limit: 500 });
+    const assignments = await sr.entities.LocationDepartmentAssignment.filter(
+      { organization_id: org.id },
+      { limit: 1000 }
+    );
+    const departmentByName = new Map();
+    const locationByName = new Map();
+    const assignmentByScope = new Map(
+      assignments.map((assignment) => [`${assignment.location_id}:${assignment.department_id}`, assignment])
+    );
+    for (const department of departments) {
+      departmentByName.set(String(department.name).toLowerCase(), department);
+      departmentByName.set(String(department.id).toLowerCase(), department);
+    }
+    for (const location of locations) {
+      locationByName.set(String(location.name).toLowerCase(), location);
+      locationByName.set(String(location.id).toLowerCase(), location);
+      if (location.code) locationByName.set(String(location.code).toLowerCase(), location);
+    }
+
+    const candidates = [];
+    const errors = [];
+    const seenEmails = new Set();
+    for (let index = 0; index < data.rows.length; index += 1) {
+      const rowNumber = index + 2;
+      const row = normalizeMemberImportRow(data.rows[index]);
+      const email = memberImportText(row, "email", "user_email", "employee_email", "work_email").toLowerCase();
+      if (!z.string().trim().email().max(200).safeParse(email).success) {
+        errors.push({ row: rowNumber, message: "A valid email address of at most 200 characters is required." });
+        continue;
+      }
+      if (seenEmails.has(email)) {
+        errors.push({ row: rowNumber, message: "This email appears more than once in the file." });
+        continue;
+      }
+      seenEmails.add(email);
+
+      const { roleValue, role } = normalizeMemberRole(
+        memberImportText(row, "pointers_role", "role", "member_role")
+      );
+      if (!MEMBER_ROLES.includes(role)) {
+        errors.push({ row: rowNumber, message: `Unsupported role "${roleValue}".` });
+        continue;
+      }
+
+      const scopeType = memberImportText(row, "scope_type", "scope").toLowerCase().replace(/[\s-]+/g, "_");
+      const departmentResult = resolveMemberIds(
+        memberImportText(row, "departments", "department_name", "department", "department_id", "department_ids"),
+        departmentByName
+      );
+      let locationResult;
+      if (role === "manager" && scopeType === "region") {
+        const region = memberImportText(row, "region");
+        const regionLocations = locations.filter((location) =>
+          String(location.region || "").trim().toLowerCase() === region.toLowerCase()
+        );
+        locationResult = { ids: regionLocations.map((location) => location.id), missing: regionLocations.length ? [] : [region] };
+      } else {
+        locationResult = resolveMemberIds(
+          memberImportText(row, "locations", "branch_name", "location", "branch", "location_id", "branch_id", "location_ids", "branches"),
+          locationByName
+        );
+      }
+      const missingAssignments = [
+        ...departmentResult.missing.map((name) => `department "${name}"`),
+        ...locationResult.missing.map((name) => `location "${name}"`),
+      ];
+      if (missingAssignments.length) {
+        errors.push({ row: rowNumber, message: `Unknown ${missingAssignments.join(", ")}.` });
+        continue;
+      }
+
+      const fullName = memberImportText(row, "full_name", "fullname", "employee_name", "name") || email;
+      const jobTitle = memberImportText(row, "job_title", "jobtitle", "designation", "title", "position");
+      if (fullName.length > 160 || jobTitle.length > 120 || departmentResult.ids.length > 100 || locationResult.ids.length > 200) {
+        errors.push({ row: rowNumber, message: "Name, job title, or assignment count exceeds the supported limit." });
+        continue;
+      }
+      if (role === "department_owner" && !departmentResult.ids.length) {
+        errors.push({ row: rowNumber, message: "Department owners must be assigned to at least one department." });
+        continue;
+      }
+      if (role === "manager" && !locationResult.ids.length) {
+        errors.push({ row: rowNumber, message: "Managers must be assigned to a branch or region; no locations were matched." });
+        continue;
+      }
+
+      candidates.push({
+        row: rowNumber,
+        email,
+        fullName,
+        role,
+        jobTitle,
+        departmentIds: departmentResult.ids,
+        locationIds: locationResult.ids,
+      });
+    }
+
+    const candidateEmails = candidates.map((candidate) => candidate.email);
+    const [existingMemberships, knownUsers] = candidateEmails.length
+      ? await Promise.all([
+          sr.entities.Membership.filter({
+            organization_id: org.id,
+            user_email: { $in: candidateEmails },
+          }, { limit: candidateEmails.length }),
+          sr.entities.User.filter({ email: { $in: candidateEmails } }, { limit: candidateEmails.length }),
+        ])
+      : [[], []];
+    const existingMembershipEmails = new Set(existingMemberships.map((member) => String(member.user_email).toLowerCase()));
+    const usersByEmail = new Map(knownUsers.map((user) => [String(user.email).toLowerCase(), user]));
+    const ready = candidates.filter((candidate) => {
+      if (!existingMembershipEmails.has(candidate.email)) return true;
+      errors.push({ row: candidate.row, message: "This person is already a member of the organization." });
+      return false;
+    });
+
+    const needsNewAccounts = ready.some((candidate) => !usersByEmail.has(candidate.email));
+    const defaultPassword = needsNewAccounts && org.default_member_password_encrypted
+      ? decryptOrganizationPassword(org.default_member_password_encrypted)
+      : undefined;
+    const outcomes = new Array(ready.length);
+    let cursor = 0;
+    const workerCount = Math.min(5, ready.length);
+    await Promise.all(Array.from({ length: workerCount }, async () => {
+      while (cursor < ready.length) {
+        const index = cursor;
+        cursor += 1;
+        const candidate = ready[index];
+        try {
+          const result = await provisionMemberLogin({
+            authAdmin: getAdmin().auth.admin,
+            email: candidate.email,
+            fullName: candidate.fullName,
+            existingUser: usersByEmail.get(candidate.email),
+            defaultPassword,
+            createMembership: ({ userId, status }) =>
+              sr.entities.Membership.create({
+                organization_id: org.id,
+                user_email: candidate.email,
+                user_id: userId,
+                full_name: candidate.fullName,
+                role: candidate.role,
+                department_ids: candidate.departmentIds,
+                location_ids: candidate.locationIds,
+                job_title: candidate.jobTitle,
+                status,
+              }),
+          });
+          outcomes[index] = { candidate, result };
+        } catch (error) {
+          outcomes[index] = { candidate, error };
+        }
+      }
+    }));
+
+    let created = 0;
+    let assignmentsCreated = 0;
+    let linked = 0;
+    const credentials = [];
+    for (const outcome of outcomes) {
+      if (outcome.error) {
+        errors.push({
+          row: outcome.candidate.row,
+          message: outcome.error.message || "Could not create this member.",
+        });
+        continue;
+      }
+      created += 1;
+      if (outcome.result.temporaryPassword) {
+        credentials.push({
+          email: outcome.candidate.email,
+          password: outcome.result.temporaryPassword,
+          usedOrganizationDefault: Boolean(outcome.result.usedOrganizationDefault),
+        });
+      } else {
+        linked += 1;
+      }
+      if (outcome.candidate.role !== "department_owner") continue;
+      const membershipId = outcome.result.record.id;
+      for (const locationId of outcome.candidate.locationIds) {
+        for (const departmentId of outcome.candidate.departmentIds) {
+          const scopeKey = `${locationId}:${departmentId}`;
+          const existing = assignmentByScope.get(scopeKey);
+          if (!existing) {
+            try {
+              const assignment = await sr.entities.LocationDepartmentAssignment.create({
+                organization_id: org.id,
+                location_id: locationId,
+                department_id: departmentId,
+                primary_membership_id: membershipId,
+                backup_membership_id: null,
+                active: true,
+              });
+              assignmentByScope.set(scopeKey, assignment);
+              assignmentsCreated += 1;
+            } catch (error) {
+              console.error("Failed to create an imported department owner assignment.", error);
+              errors.push({
+                row: outcome.candidate.row,
+                message: "Member account was created, but the branch and department owner assignment could not be saved.",
+              });
+            }
+            continue;
+          }
+          if (
+            existing.primary_membership_id === membershipId ||
+            existing.backup_membership_id === membershipId
+          ) {
+            continue;
+          }
+          if (existing.active === false) {
+            errors.push({
+              row: outcome.candidate.row,
+              message: "Member account was created, but the branch and department owner assignment is inactive.",
+            });
+            continue;
+          }
+          if (!existing.primary_membership_id || !existing.backup_membership_id) {
+            const patch = !existing.primary_membership_id
+              ? { primary_membership_id: membershipId }
+              : { backup_membership_id: membershipId };
+            try {
+              const assignment = await sr.entities.LocationDepartmentAssignment.update(existing.id, patch);
+              assignmentByScope.set(scopeKey, assignment);
+              assignmentsCreated += 1;
+            } catch (error) {
+              console.error("Failed to save an imported department owner assignment.", error);
+              errors.push({
+                row: outcome.candidate.row,
+                message: "Member account was created, but the branch and department owner assignment could not be saved.",
+              });
+            }
+            continue;
+          }
+          errors.push({
+            row: outcome.candidate.row,
+            message: "Member account was created, but this branch and department already have two assigned owners.",
+          });
+        }
+      }
+    }
+
+    if (created) {
+      await logAudit(db, {
+        orgId: org.id,
+        actor: profile,
+        action: "members.imported",
+        entityType: "Membership",
+        entityId: org.id,
+        details: `${created} created · ${linked} existing accounts linked · ${assignmentsCreated} owner assignments · ${errors.length} skipped · ${data.filename || "upload"}`,
+      });
+    }
+
+    return {
+      created,
+      linked,
+      assignments: assignmentsCreated,
+      skipped: errors.length,
+      errors: errors.slice(0, 6),
+      credentials,
+    };
   });
 
 export const removeMember = createServerFn({ method: "POST" })
@@ -579,7 +942,8 @@ export const saveKnowledge = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, MANAGERS);
+    const { org, profile, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const { id, ...fields } = data;
     if (id) {
       const existing = await sr.entities.KnowledgeDocument.get(id);
@@ -595,7 +959,8 @@ export const deleteKnowledge = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org } = await requireOrg(db, context.user, MANAGERS);
+    const { org, membership } = await requireOrg(db, context.user, MANAGERS);
+    requireOrganizationWideManager(membership);
     const existing = await sr.entities.KnowledgeDocument.get(data.id);
     if (existing.organization_id !== org.id) throw Object.assign(new Error("Document not found."), { status: 404 });
     await sr.entities.KnowledgeDocument.delete(data.id);

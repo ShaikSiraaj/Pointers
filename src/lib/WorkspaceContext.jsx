@@ -1,6 +1,10 @@
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { getWorkspace } from "@/lib/fns/workspace";
+import { toast } from "sonner";
+import { getAnalysisStatus, getWorkspace } from "@/lib/fns/workspace";
+import { analyzePending } from "@/lib/fns/feedback";
+import { runAnalysisQueue } from "@/lib/analysis-queue";
+import { isOrganizationWideManager } from "@/lib/access-scope";
 
 const WorkspaceContext = createContext(null);
 
@@ -30,7 +34,53 @@ export function WorkspaceProvider({ children }) {
     [query.data, query.isPending, query.error, queryClient]
   );
 
-  return <WorkspaceContext.Provider value={value}>{children}</WorkspaceContext.Provider>;
+  const canRunAutomaticAnalysis = ["org_admin", "manager"].includes(value.role);
+
+  return (
+    <WorkspaceContext.Provider value={value}>
+      {children}
+      {!value.isLoading && value.org?.id && canRunAutomaticAnalysis && (
+        <AutomaticAnalysisWorker orgId={value.org.id} />
+      )}
+    </WorkspaceContext.Provider>
+  );
+}
+
+function AutomaticAnalysisWorker({ orgId }) {
+  const queryClient = useQueryClient();
+  const running = useRef(false);
+  const blockedUpdate = useRef("");
+  const status = useQuery({
+    queryKey: ["analysis-status", orgId],
+    queryFn: () => getAnalysisStatus(),
+    refetchInterval: 10000,
+  });
+
+  useEffect(() => {
+    const pendingCount = status.data?.pendingCount || 0;
+    const update = status.data?.lastFeedbackUpdate || "";
+    if (!pendingCount || running.current || blockedUpdate.current === update) return;
+
+    running.current = true;
+    runAnalysisQueue((limit) => analyzePending({ data: { limit } }))
+      .catch((error) => {
+        blockedUpdate.current = update;
+        console.error("Automatic feedback analysis stopped.", error);
+        toast.error(error?.message || "Automatic analysis stopped. Check the AI Analyzer.");
+      })
+      .finally(async () => {
+        running.current = false;
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["analysis-status", orgId] }),
+          queryClient.invalidateQueries({ queryKey: ["dashboard", orgId] }),
+          queryClient.invalidateQueries({ queryKey: ["analyzer", "pending", orgId] }),
+          queryClient.invalidateQueries({ queryKey: ["analyzer", "failed", orgId] }),
+          queryClient.invalidateQueries({ queryKey: ["analyzer", "review", orgId] }),
+        ]);
+      });
+  }, [orgId, queryClient, status.data?.lastFeedbackUpdate, status.data?.pendingCount]);
+
+  return null;
 }
 
 export function useWorkspace() {
@@ -52,15 +102,17 @@ export const ROLE_LABELS = {
 
 export function usePermissions() {
   const { role, membership } = useWorkspace();
+  const canViewReports = isOrganizationWideManager(membership);
   return {
     role,
     membership,
     isAdmin: role === "org_admin" || role === "super_admin",
-    isManager: ["manager", "store_manager", "regional_manager", "org_admin", "super_admin"].includes(role),
-    isStaff: ["org_admin", "manager", "store_manager", "store_staff", "regional_manager", "department_owner", "super_admin"].includes(role),
+    isManager: role === "manager" || role === "org_admin" || role === "super_admin",
+    isOrganizationWideManager: canViewReports,
+    isStaff: ["org_admin", "manager", "department_owner", "super_admin"].includes(role),
     isDepartmentOwner: role === "department_owner",
     canManageTaxonomy: role === "org_admin",
     canManageTickets: ["org_admin", "manager", "department_owner"].includes(role),
-    canViewReports: ["org_admin", "manager"].includes(role),
+    canViewReports,
   };
 }

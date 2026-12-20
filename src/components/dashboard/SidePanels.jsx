@@ -109,7 +109,7 @@ export function RecurringPanel({ items }) {
   );
 }
 
-export function PendingAnalysisBanner({ count, onRun, running }) {
+export function PendingAnalysisBanner({ count, onRun, running, progress = 0 }) {
   if (!count) return null;
   return (
     <div className="flex flex-col gap-2 rounded-xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 sm:flex-row sm:items-center sm:justify-between dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
@@ -124,7 +124,7 @@ export function PendingAnalysisBanner({ count, onRun, running }) {
           disabled={running}
           className="rounded-lg bg-amber-900 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 dark:bg-amber-200 dark:text-amber-900"
         >
-          {running ? "Analysing…" : "Run analysis"}
+          {running ? `Analysing ${progress} of ${count}…` : "Run analysis"}
         </button>
         <Link
           to="/analyzer"

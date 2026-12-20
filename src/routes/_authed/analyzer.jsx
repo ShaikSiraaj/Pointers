@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Brain, Cpu, Loader2, Play, RefreshCw, ShieldAlert } from "lucide-react";
@@ -8,8 +8,9 @@ import StatusBadge from "@/components/app/StatusBadge";
 import EmptyState from "@/components/app/EmptyState";
 import StatCard from "@/components/app/StatCard";
 import { Button } from "@/components/ui/button";
-import { listFeedback } from "@/lib/fns/workspace";
+import { getAnalysisStatus, listFeedback } from "@/lib/fns/workspace";
 import { analyzeFeedback, analyzePending } from "@/lib/fns/feedback";
+import { runAnalysisQueue } from "@/lib/analysis-queue";
 import { usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
 import { formatDate } from "@/lib/ui";
 
@@ -23,6 +24,15 @@ function AnalyzerPage() {
   const { isManager } = usePermissions();
   const queryClient = useQueryClient();
   const [runningId, setRunningId] = useState("");
+  const [batchProgress, setBatchProgress] = useState(0);
+  const lastFeedbackUpdate = useRef(null);
+
+  const analysisStatus = useQuery({
+    queryKey: ["analysis-status", org?.id],
+    queryFn: () => getAnalysisStatus(),
+    enabled: Boolean(org?.id),
+    refetchInterval: 10000,
+  });
 
   const pending = useQuery({
     queryKey: ["analyzer", "pending", org?.id],
@@ -43,12 +53,21 @@ function AnalyzerPage() {
   });
 
   const batch = useMutation({
-    mutationFn: () => analyzePending({ data: { limit: 3 } }),
+    mutationFn: () =>
+      runAnalysisQueue(
+        (limit) => analyzePending({ data: { limit } }),
+        setBatchProgress
+      ),
     onSuccess: (result) => {
-      toast.success(`Analysed ${result.succeeded} of ${result.processed} records`);
-      refresh();
+      toast.success(
+        `Analysed ${result.processed} records: ${result.succeeded} succeeded, ${result.failed} failed`
+      );
     },
     onError: (error) => toast.error(error.message || "Analysis failed"),
+    onSettled: () => {
+      setBatchProgress(0);
+      refresh();
+    },
   });
 
   const single = useMutation({
@@ -69,6 +88,26 @@ function AnalyzerPage() {
     queryClient.invalidateQueries({ queryKey: ["feedback"] });
   };
 
+  useEffect(() => {
+    const update = analysisStatus.data?.lastFeedbackUpdate;
+    if (!update) return;
+    if (lastFeedbackUpdate.current === null) {
+      lastFeedbackUpdate.current = update;
+      return;
+    }
+    if (lastFeedbackUpdate.current !== update) {
+      lastFeedbackUpdate.current = update;
+      queryClient.invalidateQueries({ queryKey: ["analyzer", "pending", org?.id] });
+      queryClient.invalidateQueries({ queryKey: ["analyzer", "failed", org?.id] });
+      queryClient.invalidateQueries({ queryKey: ["analyzer", "review", org?.id] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard", org?.id] });
+    }
+  }, [
+    analysisStatus.data?.lastFeedbackUpdate,
+    org?.id,
+    queryClient,
+  ]);
+
   const needsReview = (review.data?.items || []).filter((item) => item.human_review_required);
   const provider = org?.ai_provider || "builtin";
   const externalConfigured = Boolean(org?.external_api_url);
@@ -78,12 +117,14 @@ function AnalyzerPage() {
       <PageHeader
         eyebrow="Intelligence pipeline"
         title="AI feedback analyzer"
-        description="Run the analysis engine, retry failures and clear the human review queue."
+        description="Feedback is analysed automatically as it arrives. Monitor progress, retry failures and review sensitive or low-confidence results."
         actions={
           isManager && (
             <Button size="sm" onClick={() => batch.mutate()} disabled={batch.isPending}>
               {batch.isPending ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Play className="mr-1.5 h-4 w-4" />}
-              Analyse pending (3)
+              {batch.isPending
+                ? `Analysing ${batchProgress} of ${pending.data?.total ?? "all"}…`
+                : `Analyse all pending (${pending.data?.total ?? 0})`}
             </Button>
           )
         }

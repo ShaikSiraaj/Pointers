@@ -1,6 +1,8 @@
 // Server-only LLM helper. Configure in .env:
 //   LLM_PROVIDER=anthropic (default) | openai        LLM_MODEL=...      LLM_API_KEY=...
 //   LLM_BASE_URL=...  (optional, any OpenAI-compatible server when LLM_PROVIDER=openai)
+import { getRetryDelayMs } from "@/lib/retry-after";
+
 function parseJson(text) {
   const cleaned = String(text).replace(/```json|```/g, "").trim();
   try {
@@ -11,6 +13,17 @@ function parseJson(text) {
     if (start >= 0 && end > start) return JSON.parse(cleaned.slice(start, end + 1));
     throw new Error("The AI response was not valid JSON.");
   }
+}
+
+function providerError(response, body) {
+  const error = Object.assign(
+    new Error(body?.error?.message || "LLM request failed"),
+    { status: response.status }
+  );
+  if (response.status === 429) {
+    error.retryAfterMs = getRetryDelayMs(response.headers.get("retry-after"));
+  }
+  return error;
 }
 
 export async function invokeLLM({ prompt, response_json_schema }) {
@@ -33,7 +46,7 @@ export async function invokeLLM({ prompt, response_json_schema }) {
       }),
     });
     const body = await res.json();
-    if (!res.ok) throw new Error(body?.error?.message || "LLM request failed");
+    if (!res.ok) throw providerError(res, body);
     text = body.choices?.[0]?.message?.content ?? "";
   } else {
     const res = await fetch("https://api.anthropic.com/v1/messages", {
@@ -46,7 +59,7 @@ export async function invokeLLM({ prompt, response_json_schema }) {
       }),
     });
     const body = await res.json();
-    if (!res.ok) throw new Error(body?.error?.message || "LLM request failed");
+    if (!res.ok) throw providerError(res, body);
     text = (body.content || []).map((b) => b.text || "").join("");
   }
   return response_json_schema ? parseJson(text) : text;

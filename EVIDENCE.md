@@ -45,7 +45,7 @@ hand-written sentences category accuracy is 82.8% and severity accuracy is 62.1%
 | 3. Alert by email within 2 minutes |   email sending exists; 2-minute timing not tested | `src/lib/email-notifications.server.js`, `src/routes/api/cron/escalate.js` | `email-notifications.test.mjs` (escalation email) | — |
 | 4. 5 injected spikes: ≥ 4 found, ≤ 1 false alarm |  | `test/spike-detector.test.mjs` | test 3 | `06-r3-r4-tests.png` |
 
-## R4 — Role-based access and data protection (7)
+## R4 — Role-based access and data protection (7) —  
 
 | Done-when | Status | Files | Tests | Screenshot |
 | --- | --- | --- | --- | --- |
@@ -54,7 +54,7 @@ hand-written sentences category accuracy is 82.8% and severity accuracy is 62.1%
 | 3. Passwords hashed, secrets in `.env`, no sensitive fields exposed |  Supabase Auth hashes passwords; organization default passwords encrypted at rest | `src/lib/member-password.server.js`, `feedback360.env.example` | `member-password.test.mjs` (5) | — |
 | 4. Audit log viewable by admin |   audit table and settings view exist; not covered by an automated test | `supabase/migrations/0001_schema.sql`, `src/lib/fns/workspace.js`, `src/routes/_authed/settings.jsx` | — | `UI-08-audit-log.png` |
 
-## R5 — Telugu/Hindi and accessible web app (5)
+## R5 — Telugu/Hindi and accessible web app (5) —  
 
 | Done-when | Status | Files | Tests | Screenshot |
 | --- | --- | --- | --- | --- |
@@ -63,7 +63,7 @@ hand-written sentences category accuracy is 82.8% and severity accuracy is 62.1%
 | 3. 360 px, no horizontal scroll, Lighthouse ≥ 90 |  not measured | — | — | `UI-10-mobile-360.png`, `UI-11-lighthouse.png` |
 | 4. Onboarding ≤ 5 steps, replayable |  5 steps, 3 languages, "?" button replays | `src/components/app/OnboardingTour.jsx`, `src/components/app/AppShell.jsx` | — (manual) | `UI-12-tour.png` |
 
-## NFR — Performance, tests, one-command setup (4)
+## NFR — Performance, tests, one-command setup (4) —  
 
 | Done-when | Status | Files | Tests / command | Screenshot |
 | --- | --- | --- | --- | --- |

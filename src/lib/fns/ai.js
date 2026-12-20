@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { requireOrg } from "@/lib/workspace-core";
+import { canAccessLocation, requireOrganizationWideManager } from "@/lib/access-scope";
 
 const listOf = (result) => (Array.isArray(result) ? result : Array.isArray(result?.items) ? result.items : []);
 
@@ -20,19 +21,37 @@ function topRows(map, limit = 5) {
     .slice(0, limit);
 }
 
-async function buildAssistantContext(db, org) {
+async function buildAssistantContext(db, org, membership) {
   const sr = db.asServiceRole;
+  const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+    ? membership.location_ids
+    : null;
+  const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
   const [feedbackRaw, ticketsRaw, alertsRaw, locationsRaw, departmentsRaw] = await Promise.all([
-    sr.entities.Feedback.filter({ organization_id: org.id }, { sort: "-submitted_at", limit: 300 }),
-    sr.entities.ActionTicket.filter({ organization_id: org.id }, { sort: "-created_at", limit: 300 }),
-    sr.entities.EmergingAlert.filter({ organization_id: org.id }, { limit: 60 }),
-    sr.entities.Location.filter({ organization_id: org.id }, { limit: 100 }),
-    sr.entities.Department.filter({ organization_id: org.id }, { limit: 100 }),
+    sr.entities.Feedback.filter({ organization_id: org.id, ...locationFilter }, { sort: "-submitted_at", limit: 300 }),
+    sr.entities.ActionTicket.filter({ organization_id: org.id, ...locationFilter }, { sort: "-created_at", limit: 300 }),
+    sr.entities.EmergingAlert.filter({ organization_id: org.id, ...locationFilter }, { limit: 60 }),
+    sr.entities.Location.filter(
+      scopedLocationIds
+        ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+        : { organization_id: org.id },
+      { limit: 500 }
+    ),
+    sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
   ]);
-  const feedback = listOf(feedbackRaw);
-  const tickets = listOf(ticketsRaw);
-  const alerts = listOf(alertsRaw);
-  const locations = listOf(locationsRaw);
+  const scopedManager = Boolean(scopedLocationIds);
+  const feedback = listOf(feedbackRaw).filter((row) =>
+    !scopedManager || canAccessLocation(membership, row.location_id)
+  );
+  const tickets = listOf(ticketsRaw).filter((row) =>
+    !scopedManager || canAccessLocation(membership, row.location_id)
+  );
+  const alerts = listOf(alertsRaw).filter((row) =>
+    !scopedManager || canAccessLocation(membership, row.location_id)
+  );
+  const locations = listOf(locationsRaw).filter((row) =>
+    !scopedManager || canAccessLocation(membership, row.id)
+  );
   const departments = listOf(departmentsRaw);
 
   const locMap = Object.fromEntries(locations.map((l) => [l.id, l.name]));
@@ -126,8 +145,8 @@ export const askAssistant = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const db = context.getDb();
-    const { org } = await requireOrg(db, context.user);
-    const { context: dataContext, feedback } = await buildAssistantContext(db, org);
+    const { org, membership } = await requireOrg(db, context.user);
+    const { context: dataContext, feedback } = await buildAssistantContext(db, org, membership);
 
     const transcript = (data.history || [])
       .map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
@@ -179,7 +198,8 @@ export const generateReport = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const db = context.getDb();
     const sr = db.asServiceRole;
-    const { org, profile } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    const { org, profile, membership } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    requireOrganizationWideManager(membership);
     const since = Date.now() - data.days * 86400000;
 
     const [allFeedbackRaw, ticketsRaw, alertsRaw, locationsRaw, departmentsRaw] = await Promise.all([

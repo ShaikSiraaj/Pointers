@@ -32,14 +32,14 @@ const REPORT_TYPES = [
 
 function ReportsPage() {
   const { org } = useWorkspace();
-  const { isManager } = usePermissions();
+  const { canViewReports } = usePermissions();
   const [form, setForm] = useState({ report_type: "Weekly feedback", days: 7 });
   const [selected, setSelected] = useState(null);
 
   const reports = useQuery({
     queryKey: ["reports", org?.id],
     queryFn: () => listReports(),
-    enabled: Boolean(org?.id),
+    enabled: Boolean(org?.id) && canViewReports,
   });
 
   const generate = useMutation({
@@ -63,7 +63,7 @@ function ReportsPage() {
         description="Generate a report from the stored records, read the AI narrative, then download it as Excel or PDF."
       />
 
-      {isManager && (
+      {canViewReports && (
         <div className="panel-gradient rounded-xl border border-border bg-card p-5 shadow-card print:hidden">
           <div className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">

@@ -1,8 +1,12 @@
+import { canAccessLocation } from "./access-scope.js";
+
 const PRIVILEGED_ROLES = new Set(["org_admin", "manager", "super_admin"]);
 
 export function canAccessTicket(membership, ticket, assignments = []) {
   if (!membership || !ticket) return false;
-  if (PRIVILEGED_ROLES.has(membership.role)) return true;
+  if (PRIVILEGED_ROLES.has(membership.role)) {
+    return membership.role !== "manager" || canAccessLocation(membership, ticket.location_id);
+  }
   if (membership.role !== "department_owner") return false;
   if (!(membership.department_ids || []).includes(ticket.department_id)) return false;
 

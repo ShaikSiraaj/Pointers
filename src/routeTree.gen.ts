@@ -38,6 +38,7 @@ import { Route as AuthedFeedbackIdRouteImport } from './routes/_authed/feedback.
 import { Route as AuthedInsightsMetricRouteImport } from './routes/_authed/insights.$metric'
 import { Route as AuthedTicketsIndexRouteImport } from './routes/_authed/tickets.index'
 import { Route as AuthedTicketsIdRouteImport } from './routes/_authed/tickets.$id'
+import { Route as ApiCronAnalyzeRouteImport } from './routes/api/cron/analyze'
 import { Route as ApiCronEscalateRouteImport } from './routes/api/cron/escalate'
 
 const IndexRoute = IndexRouteImport.update({
@@ -184,6 +185,11 @@ const AuthedTicketsIdRoute = AuthedTicketsIdRouteImport.update({
   path: '/tickets/$id',
   getParentRoute: () => AuthedRoute,
 } as any)
+const ApiCronAnalyzeRoute = ApiCronAnalyzeRouteImport.update({
+  id: '/api/cron/analyze',
+  path: '/api/cron/analyze',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCronEscalateRoute = ApiCronEscalateRouteImport.update({
   id: '/api/cron/escalate',
   path: '/api/cron/escalate',
@@ -217,6 +223,7 @@ export interface FileRoutesByFullPath {
   '/feedback/$id': typeof AuthedFeedbackIdRoute
   '/insights/$metric': typeof AuthedInsightsMetricRoute
   '/tickets/$id': typeof AuthedTicketsIdRoute
+  '/api/cron/analyze': typeof ApiCronAnalyzeRoute
   '/api/cron/escalate': typeof ApiCronEscalateRoute
   '/feedback/': typeof AuthedFeedbackIndexRoute
   '/tickets/': typeof AuthedTicketsIndexRoute
@@ -248,6 +255,7 @@ export interface FileRoutesByTo {
   '/feedback/$id': typeof AuthedFeedbackIdRoute
   '/insights/$metric': typeof AuthedInsightsMetricRoute
   '/tickets/$id': typeof AuthedTicketsIdRoute
+  '/api/cron/analyze': typeof ApiCronAnalyzeRoute
   '/api/cron/escalate': typeof ApiCronEscalateRoute
   '/feedback': typeof AuthedFeedbackIndexRoute
   '/tickets': typeof AuthedTicketsIndexRoute
@@ -281,6 +289,7 @@ export interface FileRoutesById {
   '/_authed/feedback/$id': typeof AuthedFeedbackIdRoute
   '/_authed/insights/$metric': typeof AuthedInsightsMetricRoute
   '/_authed/tickets/$id': typeof AuthedTicketsIdRoute
+  '/api/cron/analyze': typeof ApiCronAnalyzeRoute
   '/api/cron/escalate': typeof ApiCronEscalateRoute
   '/_authed/feedback/': typeof AuthedFeedbackIndexRoute
   '/_authed/tickets/': typeof AuthedTicketsIndexRoute
@@ -314,6 +323,7 @@ export interface FileRouteTypes {
     | '/feedback/$id'
     | '/insights/$metric'
     | '/tickets/$id'
+    | '/api/cron/analyze'
     | '/api/cron/escalate'
     | '/feedback/'
     | '/tickets/'
@@ -345,6 +355,7 @@ export interface FileRouteTypes {
     | '/feedback/$id'
     | '/insights/$metric'
     | '/tickets/$id'
+    | '/api/cron/analyze'
     | '/api/cron/escalate'
     | '/feedback'
     | '/tickets'
@@ -377,6 +388,7 @@ export interface FileRouteTypes {
     | '/_authed/feedback/$id'
     | '/_authed/insights/$metric'
     | '/_authed/tickets/$id'
+    | '/api/cron/analyze'
     | '/api/cron/escalate'
     | '/_authed/feedback/'
     | '/_authed/tickets/'
@@ -393,6 +405,7 @@ export interface RootRouteChildren {
   TrackRoute: typeof TrackRoute
   FCodeRoute: typeof FCodeRoute
   FeedbackPosterCodeRoute: typeof FeedbackPosterCodeRoute
+  ApiCronAnalyzeRoute: typeof ApiCronAnalyzeRoute
   ApiCronEscalateRoute: typeof ApiCronEscalateRoute
 }
 
@@ -601,6 +614,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedTicketsIdRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/api/cron/analyze': {
+      id: '/api/cron/analyze'
+      path: '/api/cron/analyze'
+      fullPath: '/api/cron/analyze'
+      preLoaderRoute: typeof ApiCronAnalyzeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cron/escalate': {
       id: '/api/cron/escalate'
       path: '/api/cron/escalate'
@@ -669,6 +689,7 @@ const rootRouteChildren: RootRouteChildren = {
   TrackRoute: TrackRoute,
   FCodeRoute: FCodeRoute,
   FeedbackPosterCodeRoute: FeedbackPosterCodeRoute,
+  ApiCronAnalyzeRoute: ApiCronAnalyzeRoute,
   ApiCronEscalateRoute: ApiCronEscalateRoute,
 }
 export const routeTree = rootRouteImport

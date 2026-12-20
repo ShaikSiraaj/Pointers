@@ -147,7 +147,10 @@ test("sweep includes escalated tickets so L2 can reach L3", async () => {
         Location: { get: async () => ({ area_manager_email: "area@org.test" }) },
         Membership: { filter: async () => [{ role: "org_admin", user_email: "admin@org.test" }] },
         TicketEscalationEvent: { create: async () => ({ id: "event" }) },
-        Notification: { create: async () => ({ id: "notification" }) },
+        Notification: {
+          create: async () => ({ id: "notification" }),
+          update: async () => ({ id: "notification" }),
+        },
         AuditLog: { create: async () => ({ id: "audit" }) },
       },
     },

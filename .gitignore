@@ -9,6 +9,8 @@
 data/
 !data/
 !data/phase2_multilingual_feedback.csv
+!test/data/
+!test/data/**
 
 
 # environments and build output

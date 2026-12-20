@@ -2,7 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { computeDashboard, loadUserContext, requireOrg } from "@/lib/workspace-core";
+import { canAccessLocation, isOrganizationWideManager } from "@/lib/access-scope";
 import { canAccessTicket, filterTicketsByAccess } from "@/lib/ticket-access.server";
+import { fetchAllPages } from "@/lib/fetch-all-pages";
 
 export const listOf = (result) => {
   if (Array.isArray(result)) return result;
@@ -32,7 +34,8 @@ function nameMaps(locations, departments) {
 }
 
 function canSeeRestricted(role, membership, feedback, assignments = []) {
-  if (["org_admin", "manager", "super_admin"].includes(role)) return true;
+  if (["org_admin", "super_admin"].includes(role)) return true;
+  if (role === "manager") return canAccessLocation(membership, feedback.location_id);
   if (role === "department_owner") {
     return canAccessTicket(membership, feedback, assignments);
   }
@@ -40,7 +43,8 @@ function canSeeRestricted(role, membership, feedback, assignments = []) {
 }
 
 function canAccessFeedback(role, membership, feedback, assignments = []) {
-  if (["org_admin", "manager", "super_admin"].includes(role)) return true;
+  if (["org_admin", "super_admin"].includes(role)) return true;
+  if (role === "manager") return canAccessLocation(membership, feedback.location_id);
   if (role === "department_owner") return canAccessTicket(membership, feedback, assignments);
   if (role === "submitter") return true;
   return false;
@@ -73,29 +77,45 @@ export const getWorkspace = createServerFn({ method: "GET" })
       };
     }
 
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
     const canManageLocations = ["org_admin", "manager", "super_admin"].includes(membership.role);
     const [locationsRaw, departmentsRaw, categoriesRaw, sourcesRaw, unreadRaw, assignmentsRaw, pointsRaw, membersRaw, eventsRaw] = await Promise.all([
-      sr.entities.Location.filter({ organization_id: org.id }, { sort: "name", limit: 100 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { sort: "name", limit: 100 }),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { sort: "name", limit: 500 }
+      ),
+      sr.entities.Department.filter({ organization_id: org.id }, { sort: "name", limit: 500 }),
       sr.entities.IssueCategory.filter({ organization_id: org.id }, { sort: "sort_order", limit: 200 }),
       sr.entities.FeedbackSource.filter({ organization_id: org.id }, { sort: "name", limit: 50 }),
       sr.entities.Notification.filter({ organization_id: org.id, user_email: profile.email, read: false }),
       canManageLocations
-        ? sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id }, { limit: 1000 })
+        ? sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, ...locationFilter }, { limit: 1000 })
         : Promise.resolve([]),
       canManageLocations
-        ? sr.entities.FeedbackPoint.filter({ organization_id: org.id }, { limit: 1000 })
+        ? sr.entities.FeedbackPoint.filter({ organization_id: org.id, ...locationFilter }, { limit: 1000 })
         : Promise.resolve([]),
       canManageLocations
         ? sr.entities.Membership.filter({ organization_id: org.id, status: "active" }, { limit: 1000 })
         : Promise.resolve([]),
       canManageLocations
-        ? sr.entities.OperationalEvent.filter({ organization_id: org.id }, { sort: "-event_at", limit: 1000 })
+        ? sr.entities.OperationalEvent.filter({ organization_id: org.id, ...locationFilter }, { sort: "-event_at", limit: 1000 })
         : Promise.resolve([]),
     ]);
 
-    const locations = listOf(locationsRaw);
-    const assignments = listOf(assignmentsRaw);
+    const locationScope = membership.role === "manager" && membership.location_ids?.length
+      ? new Set(membership.location_ids)
+      : null;
+    const locations = listOf(locationsRaw).filter((location) =>
+      !locationScope || locationScope.has(location.id)
+    );
+    const assignments = listOf(assignmentsRaw).filter((assignment) =>
+      !locationScope || locationScope.has(assignment.location_id)
+    );
     const departments = listOf(departmentsRaw);
     const categories = listOf(categoriesRaw);
     const sources = listOf(sourcesRaw);
@@ -128,14 +148,24 @@ export const getWorkspace = createServerFn({ method: "GET" })
         emerging_multiplier: org.emerging_multiplier || 1.8,
         ai_provider: org.ai_provider || "builtin",
         external_api_url: org.external_api_url || "",
+        has_default_member_password: ["org_admin", "super_admin"].includes(membership.role) &&
+          Boolean(org.default_member_password_encrypted),
         locations,
         departments,
         categories,
         sources,
-        assignments: listOf(assignmentsRaw),
-        feedback_points: listOf(pointsRaw),
-        operational_events: listOf(eventsRaw),
-        members: listOf(membersRaw).map(({ id, user_email, full_name, role, department_ids }) => ({
+        assignments,
+        feedback_points: listOf(pointsRaw).filter((point) =>
+          !locationScope || locationScope.has(point.location_id)
+        ),
+        operational_events: listOf(eventsRaw).filter((event) =>
+          !locationScope || locationScope.has(event.location_id)
+        ),
+        members: listOf(membersRaw)
+          .filter((member) =>
+            !locationScope || (member.location_ids || []).some((id) => locationScope.has(id))
+          )
+          .map(({ id, user_email, full_name, role, department_ids }) => ({
           id,
           user_email,
           full_name,
@@ -162,22 +192,43 @@ export const getDashboard = createServerFn({ method: "POST" })
     metricStartDate.setUTCHours(0, 0, 0, 0);
     metricStartDate.setUTCDate(metricStartDate.getUTCDate() - (Number(filtersIn.days) || 30) + 1);
     const metricStart = metricStartDate.toISOString().slice(0, 10);
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
     const [feedbackRaw, ticketsRaw, alertsRaw, locationsRaw, departmentsRaw, assignmentsRaw, metricsRaw] = await Promise.all([
-      sr.entities.Feedback.filter({ organization_id: org.id }, { sort: "-submitted_at", limit: 500 }),
-      sr.entities.ActionTicket.filter({ organization_id: org.id }, { sort: "-created_at", limit: 500 }),
-      sr.entities.EmergingAlert.filter({ organization_id: org.id }, { sort: "-detected_at", limit: 100 }),
-      sr.entities.Location.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true }, { limit: 1000 }),
+      fetchAllPages(({ skip, limit }) => sr.entities.Feedback.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-submitted_at", skip, limit }
+      )),
+      fetchAllPages(({ skip, limit }) => sr.entities.ActionTicket.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-created_at", skip, limit }
+      )),
+      fetchAllPages(({ skip, limit }) => sr.entities.EmergingAlert.filter(
+        { organization_id: org.id, ...locationFilter },
+        { sort: "-detected_at", skip, limit }
+      )),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { limit: 500 }
+      ),
+      sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
+      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true, ...locationFilter }, { limit: 1000 }),
       sr.entities.LocationDailyMetric.filter({
         organization_id: org.id,
         metric_date: { $gte: metricStart, $lte: new Date().toISOString().slice(0, 10) },
+        ...locationFilter,
       }, { limit: 50000 }),
     ]);
 
     const feedback = listOf(feedbackRaw);
     const tickets = listOf(ticketsRaw);
-    const alerts = listOf(alertsRaw);
+    const alerts = listOf(alertsRaw).filter((alert) =>
+      membership.role !== "manager" || canAccessLocation(membership, alert.location_id)
+    );
     const locations = listOf(locationsRaw);
     const departments = listOf(departmentsRaw);
 
@@ -189,7 +240,8 @@ export const getDashboard = createServerFn({ method: "POST" })
     );
     const visibleTickets = filterTicketsByAccess(tickets, membership, assignments);
     const dailyMetrics = listOf(metricsRaw).filter((metric) => {
-      if (["org_admin", "manager", "super_admin"].includes(membership.role)) return true;
+      if (["org_admin", "super_admin"].includes(membership.role)) return true;
+      if (membership.role === "manager") return canAccessLocation(membership, metric.location_id);
       return (membership.location_ids || []).includes(metric.location_id) ||
         assignments.some((assignment) =>
           assignment.location_id === metric.location_id &&
@@ -200,11 +252,42 @@ export const getDashboard = createServerFn({ method: "POST" })
     return computeDashboard({
       feedback: visible,
       tickets: visibleTickets,
-      alerts,
-      org: { locations, departments },
+      alerts: alerts.filter((alert) =>
+        membership.role !== "manager" || canAccessLocation(membership, alert.location_id)
+      ),
+      org: {
+        locations: locations.filter((location) =>
+          membership.role !== "manager" || canAccessLocation(membership, location.id)
+        ),
+        departments,
+      },
       locationDailyMetrics: dailyMetrics,
       filters: filtersIn,
     });
+  });
+
+export const getAnalysisStatus = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => {
+    const db = context.getDb();
+    const { org, membership } = await requireOrg(db, context.user);
+    const locationFilter = membership.role === "manager" && membership.location_ids?.length
+      ? { location_id: { $in: membership.location_ids } }
+      : {};
+    const [rows, pendingCount] = await Promise.all([
+      db.asServiceRole.entities.Feedback.filter(
+        { organization_id: org.id, status: { $in: ["pending", "failed", "analyzed"] } },
+        { sort: "-updated_date", limit: 1 }
+      ),
+      ["org_admin", "manager"].includes(membership.role)
+        ? db.asServiceRole.entities.Feedback.count({
+            organization_id: org.id,
+            status: "pending",
+            ...locationFilter,
+          })
+        : Promise.resolve(0),
+    ]);
+    return { lastFeedbackUpdate: rows[0]?.updated_date || "", pendingCount };
   });
 
 export const listFeedback = createServerFn({ method: "POST" })
@@ -224,14 +307,31 @@ export const listFeedback = createServerFn({ method: "POST" })
     const f = data.filters || {};
     const limit = data.limit || 25;
     const page = data.page || 1;
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
 
+    const feedbackFilter = {
+      organization_id: org.id,
+      ...locationFilter,
+      ...(f.status ? { status: f.status } : {}),
+    };
     const [rowsRaw, locationsRaw, departmentsRaw, issuesRaw, ticketsRaw, assignmentsRaw] = await Promise.all([
-      sr.entities.Feedback.filter({ organization_id: org.id }, { sort: "-submitted_at", limit: 300 }),
-      sr.entities.Location.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.ExtractedIssue.filter({ organization_id: org.id }, { limit: 500 }),
-      sr.entities.ActionTicket.filter({ organization_id: org.id }, { limit: 300 }),
-      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true }, { limit: 1000 }),
+      sr.entities.Feedback.filter(feedbackFilter, {
+        sort: "-submitted_at",
+        limit: f.status ? 5000 : 300,
+      }),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { limit: 500 }
+      ),
+      sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
+      sr.entities.ExtractedIssue.filter({ organization_id: org.id, ...locationFilter }, { limit: 500 }),
+      sr.entities.ActionTicket.filter({ organization_id: org.id, ...locationFilter }, { limit: 300 }),
+      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true, ...locationFilter }, { limit: 1000 }),
     ]);
 
     const rows = listOf(rowsRaw);
@@ -384,13 +484,22 @@ export const listIssues = createServerFn({ method: "POST" })
     const sr = db.asServiceRole;
     const { org, membership } = await requireOrg(db, context.user);
     const f = data?.filters || {};
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
 
     const [issuesRaw, feedbackRaw, departmentsRaw, locationsRaw, assignmentsRaw] = await Promise.all([
-      sr.entities.ExtractedIssue.filter({ organization_id: org.id }, { sort: "-submitted_at", limit: 400 }),
-      sr.entities.Feedback.filter({ organization_id: org.id }, { limit: 400 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.Location.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true }, { limit: 1000 }),
+      sr.entities.ExtractedIssue.filter({ organization_id: org.id, ...locationFilter }, { sort: "-submitted_at", limit: 400 }),
+      sr.entities.Feedback.filter({ organization_id: org.id, ...locationFilter }, { limit: 400 }),
+      sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { limit: 500 }
+      ),
+      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true, ...locationFilter }, { limit: 1000 }),
     ]);
 
     const issues = listOf(issuesRaw);
@@ -439,12 +548,21 @@ export const listTickets = createServerFn({ method: "POST" })
     const sr = db.asServiceRole;
     const { org, membership } = await requireOrg(db, context.user);
     const f = data?.filters || {};
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
 
     const [ticketsRaw, departmentsRaw, locationsRaw, assignmentsRaw] = await Promise.all([
-      sr.entities.ActionTicket.filter({ organization_id: org.id }, { sort: "-created_at", limit: 400 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.Location.filter({ organization_id: org.id }, { limit: 100 }),
-      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true }, { limit: 1000 }),
+      sr.entities.ActionTicket.filter({ organization_id: org.id, ...locationFilter }, { sort: "-created_at", limit: 400 }),
+      sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { limit: 500 }
+      ),
+      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true, ...locationFilter }, { limit: 1000 }),
     ]);
 
     const tickets = listOf(ticketsRaw);
@@ -544,12 +662,14 @@ export const getTicket = createServerFn({ method: "POST" })
         location_id: row.location_id || "",
       } : record;
     }).filter(Boolean).filter((record) =>
-      record.visibility !== "restricted" ||
-      canSeeRestricted(membership.role, membership, record, listOf(feedbackAssignments))
+      (membership.role !== "manager" || canAccessLocation(membership, record.location_id)) &&
+      (record.visibility !== "restricted" ||
+        canSeeRestricted(membership.role, membership, record, listOf(feedbackAssignments)))
     ).slice(0, 100);
     const restricted =
-      feedback?.visibility === "restricted" &&
-      !canSeeRestricted(membership.role, membership, feedback, listOf(feedbackAssignments));
+      (membership.role === "manager" && !canAccessLocation(membership, feedback?.location_id)) ||
+      (feedback?.visibility === "restricted" &&
+        !canSeeRestricted(membership.role, membership, feedback, listOf(feedbackAssignments)));
     return {
       ticket,
       comments: listOf(commentsRaw),
@@ -577,11 +697,17 @@ export const listAlerts = createServerFn({ method: "GET" })
     const db = context.getDb();
     const sr = db.asServiceRole;
     const { org, membership } = await requireOrg(db, context.user);
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
     const [alertsRaw, assignmentsRaw] = await Promise.all([
-      sr.entities.EmergingAlert.filter({ organization_id: org.id }, { sort: "-detected_at", limit: 100 }),
-      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true }, { limit: 1000 }),
+      sr.entities.EmergingAlert.filter({ organization_id: org.id, ...locationFilter }, { sort: "-detected_at", limit: 100 }),
+      sr.entities.LocationDepartmentAssignment.filter({ organization_id: org.id, active: true, ...locationFilter }, { limit: 1000 }),
     ]);
-    const alerts = listOf(alertsRaw);
+    const alerts = listOf(alertsRaw).filter((alert) =>
+      membership.role !== "manager" || canAccessLocation(membership, alert.location_id)
+    );
     const assignments = listOf(assignmentsRaw);
     const evidenceIds = [...new Set(alerts.flatMap((alert) => alert.evidence_ids || []))];
     const feedback = evidenceIds.length
@@ -633,7 +759,10 @@ export const listReports = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const db = context.getDb();
-    const { org } = await requireOrg(db, context.user);
+    const { org, membership } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    if (!isOrganizationWideManager(membership)) {
+      throw Object.assign(new Error("Reports require organization-wide manager access."), { status: 403 });
+    }
     const rows = await db.asServiceRole.entities.Report.filter(
       { organization_id: org.id },
       { sort: "-created_date", limit: 60 }
@@ -645,19 +774,25 @@ export const listMembers = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const db = context.getDb();
-    const { org } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    const { org, membership } = await requireOrg(db, context.user, ["org_admin", "manager"]);
     const rows = await db.asServiceRole.entities.Membership.filter(
       { organization_id: org.id },
-      { sort: "-created_date", limit: 200 }
+      { sort: "-created_date", limit: 1000 }
     );
-    return listOf(rows);
+    return listOf(rows).filter((member) =>
+      isOrganizationWideManager(membership) ||
+      (member.location_ids || []).some((id) => canAccessLocation(membership, id))
+    );
   });
 
 export const listAuditLogs = createServerFn({ method: "GET" })
   .middleware([requireUser])
   .handler(async ({ context }) => {
     const db = context.getDb();
-    const { org } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    const { org, membership } = await requireOrg(db, context.user, ["org_admin", "manager"]);
+    if (!isOrganizationWideManager(membership)) {
+      throw Object.assign(new Error("Audit logs require organization-wide manager access."), { status: 403 });
+    }
     const rows = await db.asServiceRole.entities.AuditLog.filter(
       { organization_id: org.id },
       { sort: "-created_date", limit: 100 }

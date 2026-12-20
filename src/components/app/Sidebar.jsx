@@ -22,6 +22,7 @@ import {
 import Logo from "@/components/Logo";
 import { usePermissions, useWorkspace } from "@/lib/WorkspaceContext";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "@/lib/LanguageContext";
 
 const groups = [
   {
@@ -53,7 +54,7 @@ const groups = [
     label: "Intelligence",
     items: [
       { to: "/analytics", label: "Sentiment Analytics", icon: LineChart },
-      { to: "/reports", label: "Reports", icon: FileBarChart, manager: true },
+      { to: "/reports", label: "Reports", icon: FileBarChart, reports: true },
       { to: "/assistant", label: "AI Assistant", icon: Sparkles, staff: true },
       { to: "/knowledge", label: "Knowledge Base", icon: BookOpen },
     ],
@@ -68,13 +69,15 @@ const groups = [
 ];
 
 export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigate }) {
-  const { isStaff, isManager, isAdmin } = usePermissions();
+  const { t } = useLanguage();
+  const { isStaff, isManager, isAdmin, canViewReports } = usePermissions();
   const { org, unreadCount } = useWorkspace();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   const visible = (item) => {
     if (item.admin && !isAdmin) return false;
     if (item.manager && !isManager) return false;
+    if (item.reports && !canViewReports) return false;
     if (item.staff && !isStaff) return false;
     return true;
   };
@@ -108,12 +111,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigat
         <div className="relative mx-3 mt-4 rounded-xl border border-white/10 bg-white/[0.06] px-3 py-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]">
           <p className="flex items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/45">
             <span className="h-1.5 w-1.5 rounded-full bg-sidebar-primary" />
-            {org.domain === "retail" ? "Retail workspace" : "Education workspace"}
+            {t(org.domain === "retail" ? "Retail workspace" : "Education workspace")}
           </p>
           <p className="mt-1.5 truncate text-sm font-semibold text-white">{org.name}</p>
           <p className="mt-0.5 text-[11px] text-white/45">
-            {org.locations?.length || 0} {org.domain === "retail" ? "stores" : "campuses"} ·{" "}
-            {org.departments?.length || 0} departments
+            {org.locations?.length || 0} {t(org.domain === "retail" ? "stores" : "campuses")} ·{" "}
+            {org.departments?.length || 0} {t("departments")}
           </p>
         </div>
       )}
@@ -126,7 +129,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigat
             <div key={group.label}>
               {!collapsed && (
                 <p className="mb-1.5 px-2.5 text-[9px] font-semibold uppercase tracking-[0.18em] text-white/35">
-                  {group.label}
+                  {t(group.label)}
                 </p>
               )}
               <div className="space-y-0.5">
@@ -138,7 +141,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigat
                       key={item.to}
                       to={item.to}
                       onClick={onNavigate}
-                      title={collapsed ? item.label : undefined}
+                      title={collapsed ? t(item.label) : undefined}
                       className={cn(
                         "group relative flex items-center gap-2.5 rounded-lg py-2 text-[13px] transition-all duration-150",
                         collapsed ? "justify-center px-2" : "px-2.5",
@@ -157,7 +160,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigat
                         )}
                         strokeWidth={active ? 2.2 : 1.9}
                       />
-                      {!collapsed && <span className="truncate">{item.label}</span>}
+                      {!collapsed && <span className="truncate">{t(item.label)}</span>}
                       {!collapsed && isNotifications && unreadCount > 0 && (
                         <span className="ml-auto rounded-full bg-sidebar-primary/20 px-1.5 py-0.5 text-[10px] font-semibold text-sidebar-primary">
                           {unreadCount}
@@ -183,7 +186,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapse, onNavigat
             )}
           >
             {collapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
-            {!collapsed && "Collapse sidebar"}
+            {!collapsed && t("Collapse sidebar")}
           </button>
         </div>
       )}

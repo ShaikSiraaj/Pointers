@@ -29,6 +29,7 @@ Put exported files in `data-export/` (see the note inside) and run `npm run impo
 | --- | --- |
 | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Browser access to Auth/Storage |
 | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Server-only database access - never expose or commit |
+| `MEMBER_PASSWORD_ENCRYPTION_KEY` | Server-only base64-encoded 32-byte key for encrypted organization default member passwords |
 | `LLM_PROVIDER`, `LLM_API_KEY`, `LLM_MODEL` | AI analysis, assistant and reports (`anthropic` or `openai`) |
 | `CRON_SECRET` | Server-only secret required to authorize the scheduled escalation and emerging-issue sweep |
 

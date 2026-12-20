@@ -2,6 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireUser } from "@/lib/auth-middleware";
 import { requireOrg } from "@/lib/workspace-core";
+import { canAccessLocation } from "@/lib/access-scope";
 
 const OPEN_STATUSES = ["Open", "Assigned", "In Progress", "Reopened", "Escalated", "On Hold"];
 const RESOLVED_STATUSES = ["Resolved", "Verified", "Closed"];
@@ -86,22 +87,39 @@ export const getMetricDetail = createServerFn({ method: "POST" })
     const filters = data.filters || {};
     const days = Number(filters.days) || 30;
     const since = Date.now() - days * 86400000;
+    const scopedLocationIds = membership.role === "manager" && membership.location_ids?.length
+      ? membership.location_ids
+      : null;
+    const locationFilter = scopedLocationIds ? { location_id: { $in: scopedLocationIds } } : {};
 
     const [feedbackRaw, ticketsRaw, alertsRaw, locationsRaw, departmentsRaw] = await Promise.all([
-      sr.entities.Feedback.filter({ organization_id: org.id }, { sort: "-submitted_at", limit: 500 }),
-      sr.entities.ActionTicket.filter({ organization_id: org.id }, { sort: "-created_at", limit: 500 }),
-      sr.entities.EmergingAlert.filter({ organization_id: org.id }, { sort: "-detected_at", limit: 100 }),
-      sr.entities.Location.filter({ organization_id: org.id }, { limit: 200 }),
-      sr.entities.Department.filter({ organization_id: org.id }, { limit: 200 }),
+      sr.entities.Feedback.filter({ organization_id: org.id, ...locationFilter }, { sort: "-submitted_at", limit: 500 }),
+      sr.entities.ActionTicket.filter({ organization_id: org.id, ...locationFilter }, { sort: "-created_at", limit: 500 }),
+      sr.entities.EmergingAlert.filter({ organization_id: org.id, ...locationFilter }, { sort: "-detected_at", limit: 100 }),
+      sr.entities.Location.filter(
+        scopedLocationIds
+          ? { organization_id: org.id, id: { $in: scopedLocationIds } }
+          : { organization_id: org.id },
+        { limit: 500 }
+      ),
+      sr.entities.Department.filter({ organization_id: org.id }, { limit: 500 }),
     ]);
 
-    const locMap = Object.fromEntries(listOf(locationsRaw).map((row) => [row.id, row.name]));
+    const scopedManager = Boolean(scopedLocationIds);
+    const accessibleLocation = (row) =>
+      !scopedManager || canAccessLocation(membership, row.location_id);
+    const locations = listOf(locationsRaw).filter((row) =>
+      !scopedManager || canAccessLocation(membership, row.id)
+    );
+    const locMap = Object.fromEntries(locations.map((row) => [row.id, row.name]));
     const deptMap = Object.fromEntries(listOf(departmentsRaw).map((row) => [row.id, row.name]));
-    const alerts = listOf(alertsRaw);
+    const alerts = listOf(alertsRaw).filter((row) => accessibleLocation(row));
 
     const canSee = (feedback) => {
+      if (!accessibleLocation(feedback)) return false;
       if (feedback.visibility !== "restricted") return true;
-      if (["org_admin", "manager", "super_admin"].includes(membership.role)) return true;
+      if (["org_admin", "super_admin"].includes(membership.role)) return true;
+      if (membership.role === "manager") return canAccessLocation(membership, feedback.location_id);
       if (membership.role === "department_owner") {
         return (membership.department_ids || []).includes(feedback.department_id);
       }
@@ -118,6 +136,7 @@ export const getMetricDetail = createServerFn({ method: "POST" })
       .filter((row) => !filters.department_id || row.department_id === filters.department_id);
 
     const tickets = listOf(ticketsRaw)
+      .filter(accessibleLocation)
       .filter((row) => !filters.location_id || row.location_id === filters.location_id)
       .filter((row) => !filters.department_id || row.department_id === filters.department_id);
 

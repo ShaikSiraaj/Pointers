@@ -31,43 +31,7 @@ function PublicFeedbackForm() {
     source: "WhatsApp-style Text",
   });
   const [reference, setReference] = useState("");
-  const [listening, setListening] = useState(false);
-
-  const startVoiceInput = () => {
-    const Recognition = typeof window === "undefined"
-      ? null
-      : window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!Recognition) return;
-    const recognition = new Recognition();
-    recognition.lang = values.language === "Telugu" ? "te-IN" : values.language === "Hindi" ? "hi-IN" : "en-IN";
-    recognition.interimResults = false;
-    recognition.continuous = false;
-    recognition.onstart = () => setListening(true);
-    recognition.onend = () => setListening(false);
-    recognition.onerror = () => setListening(false);
-    recognition.onresult = (event) => {
-      const transcript = event.results?.[0]?.[0]?.transcript || "";
-      if (transcript) setValues((current) => ({
-        ...current,
-        text: `${current.text}${current.text ? " " : ""}${transcript}`,
-      }));
-    };
-    recognition.start();
-  };
-
-  const speakConfirmation = () => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-    const messages = {
-      Telugu: "మీ అభిప్రాయం నమోదు చేయబడింది",
-      Hindi: "आपकी प्रतिक्रिया दर्ज कर ली गई है",
-      English: "Thank you. Your feedback has been recorded.",
-      Mixed: "Thank you. Your feedback has been recorded.",
-    };
-    const utterance = new SpeechSynthesisUtterance(messages[values.language]);
-    utterance.lang = values.language === "Telugu" ? "te-IN" : values.language === "Hindi" ? "hi-IN" : "en-IN";
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
-  };
+  const [analysisError, setAnalysisError] = useState("");
 
   const submit = useMutation({
     mutationFn: () =>
@@ -87,7 +51,7 @@ function PublicFeedbackForm() {
       }),
     onSuccess: (result) => {
       setReference(result.reference);
-      speakConfirmation();
+      setAnalysisError(result.analysis === "failed" ? result.analysisError : "");
     },
   });
 
@@ -153,8 +117,10 @@ function PublicFeedbackForm() {
                 {reference}
               </div>
               <p className="mt-3 text-xs text-muted-foreground">
-                Your feedback is analysed by the organisation's team. If you chose anonymous submission, no personal
-                details were stored.
+                {analysisError
+                  ? "Your feedback is saved, but automatic analysis needs attention. The organisation's team has been notified."
+                  : "AI analyses your feedback automatically for the organisation's team."}
+                {values.is_anonymous && " No personal details were stored."}
               </p>
               <div className="mt-5 flex justify-center gap-2">
                 <Button asChild variant="outline">
@@ -164,7 +130,8 @@ function PublicFeedbackForm() {
                   variant="ghost"
                   onClick={() => {
                     setReference("");
-                    setValues({ ...values, text: "", rating: 0, category: "", source: "WhatsApp-style Text" });
+                    setAnalysisError("");
+                    setValues({ ...values, text: "", rating: 0, category: "" });
                   }}
                 >
                   Submit another

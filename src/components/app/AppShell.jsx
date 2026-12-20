@@ -6,9 +6,11 @@ import Topbar from "@/components/app/Topbar";
 import { useWorkspace } from "@/lib/WorkspaceContext";
 import Logo from "@/components/Logo";
 import { Loader2 } from "lucide-react";
+import { useLanguage } from "@/lib/LanguageContext";
 
 export default function AppShell() {
   const { isLoading, error, needsOnboarding } = useWorkspace();
+  const { t } = useLanguage();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const navigate = useNavigate();
@@ -34,7 +36,7 @@ export default function AppShell() {
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3 text-muted-foreground">
           <Loader2 className="h-6 w-6 animate-spin text-primary" />
-          <p className="text-sm">Loading your workspace…</p>
+          <p className="text-sm">{t("Loading your workspace…")}</p>
         </div>
       </div>
     );
@@ -45,14 +47,14 @@ export default function AppShell() {
       <div className="flex min-h-screen items-center justify-center bg-background px-6">
         <div className="max-w-md rounded-xl border border-border bg-card p-8 text-center">
           <Logo className="mx-auto h-10 w-10" />
-          <h1 className="mt-4 text-lg font-semibold">We could not load your workspace</h1>
-          <p className="mt-2 text-sm text-muted-foreground">{error.message || "Please try again."}</p>
+          <h1 className="mt-4 text-lg font-semibold">{t("We could not load your workspace")}</h1>
+          <p className="mt-2 text-sm text-muted-foreground">{error.message || t("Please try again.")}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
             className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
           >
-            Try again
+            {t("Try again")}
           </button>
         </div>
       </div>
@@ -74,7 +76,7 @@ export default function AppShell() {
               type="button"
               onClick={() => setMobileOpen(false)}
               className="absolute -right-11 top-4 rounded-lg bg-white/10 p-2 text-white"
-              aria-label="Close navigation"
+              aria-label={t("Close navigation")}
             >
               <X className="h-4 w-4" />
             </button>
@@ -95,8 +97,9 @@ export default function AppShell() {
 }
 
 export function MobileMenuButton({ onClick }) {
+  const { t } = useLanguage();
   return (
-    <button type="button" onClick={onClick} className="rounded-lg p-2 hover:bg-muted lg:hidden" aria-label="Open navigation">
+    <button type="button" onClick={onClick} className="rounded-lg p-2 hover:bg-muted lg:hidden" aria-label={t("Open navigation")}>
       <Menu className="h-5 w-5" />
     </button>
   );
