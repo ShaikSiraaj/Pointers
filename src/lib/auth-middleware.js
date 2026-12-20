@@ -33,6 +33,12 @@ export const requireUser = createMiddleware({ type: "function" }).server(async (
     setResponseStatus(401);
     throw Object.assign(new Error("Unauthorized"), { status: 401, code: "UNAUTHORIZED" });
   }
+  const { apiLimiter } = await import("@/lib/rate-limit");
+  const limit = apiLimiter.check(`user:${user.id}`);
+  if (!limit.allowed) {
+    setResponseStatus(429);
+    throw Object.assign(new Error("Too many requests. Please slow down."), { status: 429, code: "RATE_LIMITED", retryAfter: limit.retryAfterSeconds });
+  }
   return next({ context: { user } });
 });
 

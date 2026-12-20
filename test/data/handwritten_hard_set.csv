@@ -1,0 +1,30 @@
+record_id,feedback_text,language_label,script_or_style,category_label,severity_label
+HW-01,Cashier overcharged me for a packet of rice. The shelf price was lower.,English,English,Pricing Issues,Medium
+HW-02,The washroom was filthy and there was no water.,English,English,Store Cleanliness,High
+HW-03,The milk packet was expired when I opened it at home.,English,English,Product Quality,High
+HW-04,Your app keeps crashing when I try to pay.,English,English,Digital Application Issues,Medium
+HW-05,The staff helped me find everything quickly. Thank you.,English,English,Positive Feedback,Low
+HW-06,బిల్లింగ్ కౌంటర్ దగ్గర చాలా సేపు వరుసలో నిలబడాల్సి వచ్చింది.,Telugu,Telugu script,Billing and Payment,Medium
+HW-07,నాకు కావలసిన నూనె స్టాక్ లో లేదు.,Telugu,Telugu script,Product Availability,Low
+HW-08,సిబ్బంది చాలా అసభ్యంగా మాట్లాడారు.,Telugu,Telugu script,Staff Behaviour,High
+HW-09,ఆర్డర్ మూడు రోజులు ఆలస్యంగా వచ్చింది.,Telugu,Telugu script,Delivery Issues,Medium
+HW-10,రిటర్న్ చేసిన వస్తువుకు డబ్బులు ఇంకా తిరిగి రాలేదు.,Telugu,Telugu script,Return and Refund,Medium
+HW-11,ఇవాళ సేవ చాలా బాగుంది ధన్యవాదాలు.,Telugu,Telugu script,Positive Feedback,Low
+HW-12,बिल काउंटर पर बहुत लंबी लाइन थी भुगतान में आधा घंटा लग गया।,Hindi,Hindi script,Billing and Payment,Medium
+HW-13,मुझे जो आटा चाहिए था वह दुकान में उपलब्ध नहीं था।,Hindi,Hindi script,Product Availability,Low
+HW-14,फलों में से बदबू आ रही थी सब खराब थे।,Hindi,Hindi script,Product Quality,High
+HW-15,दुकान का फर्श बहुत गंदा था।,Hindi,Hindi script,Store Cleanliness,Medium
+HW-16,सामान खराब हालत में पहुँचा डिब्बा टूटा हुआ था।,Hindi,Hindi script,Delivery Issues,High
+HW-17,रिफंड के लिए तीन बार चक्कर लगाने पड़े।,Hindi,Hindi script,Return and Refund,Medium
+HW-18,Billing counter lo chala time wait cheyalsi vachindi queue very long.,Mixed,Tenglish,Billing and Payment,Medium
+HW-19,Naaku kavalsina oil stock lo ledu shelf empty undi.,Mixed,Tenglish,Product Availability,Low
+HW-20,Staff chala rude ga behave chesaru manchiga matladaledu.,Mixed,Tenglish,Staff Behaviour,High
+HW-21,App open cheste crash avtundi payment cheyalekapoya.,Mixed,Tenglish,Digital Application Issues,Medium
+HW-22,Price tag lo okati bill lo inkokati vachindi extra charge chesaru.,Mixed,Tenglish,Pricing Issues,Medium
+HW-23,Store chala clean ga undi staff kuda helpful.,Mixed,Tenglish,Positive Feedback,Low
+HW-24,Delivery bahut late aayi teen din baad mila order.,Mixed,Hinglish,Delivery Issues,Medium
+HW-25,Washroom bahut gandi thi aur paani bhi nahi tha.,Mixed,Hinglish,Store Cleanliness,High
+HW-26,Refund abhi tak nahi aaya do hafte ho gaye.,Mixed,Hinglish,Return and Refund,Medium
+HW-27,Staff ne bahut rudely baat ki bilkul help nahi ki.,Mixed,Hinglish,Staff Behaviour,High
+HW-28,Doodh ka packet expired tha quality bahut kharab.,Mixed,Hinglish,Product Quality,High
+HW-29,Payment app mein error aa raha hai bill nahi ban raha.,Mixed,Hinglish,Digital Application Issues,Medium

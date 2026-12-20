@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Radar, RefreshCw, ShieldAlert, TrendingUp } from "lucide-react";
 import { toast } from "sonner";
 import PageHeader from "@/components/app/PageHeader";
+import AlertCueButton from "@/components/app/AlertCueButton";
 import StatusBadge from "@/components/app/StatusBadge";
 import EmptyState from "@/components/app/EmptyState";
 import { Button } from "@/components/ui/button";
@@ -66,6 +67,7 @@ function EmergingPage() {
 
   return (
     <div className="space-y-5">
+      <div className="flex justify-end"><AlertCueButton /></div>
       <PageHeader
         eyebrow="Early warning"
         title="Emerging issues"

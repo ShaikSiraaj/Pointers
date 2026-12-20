@@ -1,0 +1,258 @@
+{
+  "method": "Multinomial Naive Bayes on word + character 2-4-gram features (src/lib/text-classifier.js)",
+  "trainSize": 256,
+  "heldOutSize": 64,
+  "totalLabelled": 320,
+  "heldOut": {
+    "categoryMacroF1": 1,
+    "categoryAccuracy": 1,
+    "severityAccuracy": 1
+  },
+  "codeMixedHeldOut": {
+    "n": 24,
+    "categoryMacroF1": 1,
+    "categoryAccuracy": 1,
+    "severityAccuracy": 1
+  },
+  "perLanguage": [
+    {
+      "language": "English",
+      "n": 16,
+      "categoryAccuracy": 1,
+      "severityAccuracy": 1
+    },
+    {
+      "language": "Telugu",
+      "n": 12,
+      "categoryAccuracy": 1,
+      "severityAccuracy": 1
+    },
+    {
+      "language": "Hindi",
+      "n": 12,
+      "categoryAccuracy": 1,
+      "severityAccuracy": 1
+    },
+    {
+      "language": "Mixed",
+      "n": 24,
+      "categoryAccuracy": 1,
+      "severityAccuracy": 1
+    }
+  ],
+  "handwrittenUnseen": {
+    "n": 29,
+    "categoryAccuracy": 0.8275862068965517,
+    "categoryMacroF1": 0.8357142857142857,
+    "severityAccuracy": 0.6206896551724138,
+    "codeMixedCategoryAccuracy": 0.8333333333333334,
+    "codeMixedN": 12
+  },
+  "classify1000Ms": 520.6599,
+  "perClass": [
+    {
+      "label": "Billing and Payment",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 10
+    },
+    {
+      "label": "Delivery Issues",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 5
+    },
+    {
+      "label": "Digital Application Issues",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 5
+    },
+    {
+      "label": "Positive Feedback",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 5
+    },
+    {
+      "label": "Pricing Issues",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 6
+    },
+    {
+      "label": "Product Availability",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 10
+    },
+    {
+      "label": "Product Quality",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 6
+    },
+    {
+      "label": "Return and Refund",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 5
+    },
+    {
+      "label": "Staff Behaviour",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 6
+    },
+    {
+      "label": "Store Cleanliness",
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "support": 6
+    }
+  ],
+  "labels": [
+    "Billing and Payment",
+    "Delivery Issues",
+    "Digital Application Issues",
+    "Positive Feedback",
+    "Pricing Issues",
+    "Product Availability",
+    "Product Quality",
+    "Return and Refund",
+    "Staff Behaviour",
+    "Store Cleanliness"
+  ],
+  "confusionMatrix": [
+    [
+      10,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      5,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      10,
+      0,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      5,
+      0,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      6
+    ]
+  ]
+}

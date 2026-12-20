@@ -3,6 +3,7 @@ import { Outlet, useNavigate } from "@tanstack/react-router";
 import { Menu, X } from "lucide-react";
 import Sidebar from "@/components/app/Sidebar";
 import Topbar from "@/components/app/Topbar";
+import OnboardingTour from "@/components/app/OnboardingTour";
 import { useWorkspace } from "@/lib/WorkspaceContext";
 import Logo from "@/components/Logo";
 import { Loader2 } from "lucide-react";
@@ -92,6 +93,7 @@ export default function AppShell() {
           </div>
         </main>
       </div>
+      <OnboardingTour />
     </div>
   );
 }

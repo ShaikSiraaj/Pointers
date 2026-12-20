@@ -12,6 +12,7 @@
     "test:coverage": "node scripts/test-with-coverage.mjs",
     "test:integration": "node --test test/e2e-smoke.test.mjs",
     "benchmark": "node scripts/performance-benchmark.mjs",
+    "evaluate": "node scripts/evaluate-classifier.mjs",
     "setup": "node scripts/setup.mjs",
     "lint:fix": "eslint . --fix",
     "import-data": "node --env-file=.env scripts/import-data.mjs"
