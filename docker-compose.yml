@@ -1,0 +1,7 @@
+services:
+  pointers:
+    build: .
+    ports:
+      - "3000:3000"
+    env_file:
+      - feedback360.env.example
