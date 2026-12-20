@@ -7,6 +7,8 @@
 
 # the pack's data and downloaded models are never committed
 data/
+!data/
+!data/phase2_multilingual_feedback.csv
 
 
 # environments and build output

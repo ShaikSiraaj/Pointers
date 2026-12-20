@@ -513,7 +513,7 @@ export const saveMember = createServerFn({ method: "POST" })
       id: z.string().optional(),
       email: z.string().trim().email().max(200),
       full_name: z.string().trim().max(160).optional(),
-      role: z.enum(["org_admin", "manager", "department_owner", "submitter"]),
+      role: z.enum(["org_admin", "manager", "store_manager", "store_staff", "regional_manager", "department_owner", "submitter"]),
       department_ids: z.array(z.string()).max(100).optional(),
       location_ids: z.array(z.string()).max(200).optional(),
       job_title: z.string().trim().max(120).optional(),

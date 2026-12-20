@@ -32,7 +32,8 @@ create index if not exists feedback_points_org_location_idx
 
 alter table public.feedback
   add column if not exists feedback_point_id text references public.feedback_points(id) on delete set null,
-  add column if not exists analysis_prompt_version text;
+  add column if not exists analysis_prompt_version text,
+  add column if not exists acknowledged_at timestamptz;
 
 alter table public.extracted_issues
   add column if not exists theme_label text,

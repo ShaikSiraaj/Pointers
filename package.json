@@ -9,6 +9,9 @@
     "start": "node --env-file=.env .output/server/index.mjs",
     "lint": "eslint . --quiet",
     "test": "node --test test/*.test.mjs",
+    "test:coverage": "c8 --reporter=text --reporter=html --check-coverage --lines=60 node --test test/*.test.mjs",
+    "evidence": "node scripts/generate-phase2-evidence.mjs && node scripts/evaluate-phase2.mjs",
+    "performance": "node scripts/performance-phase2.mjs",
     "lint:fix": "eslint . --fix",
     "import-data": "node --env-file=.env scripts/import-data.mjs"
   },
@@ -44,6 +47,7 @@
     "@radix-ui/react-tooltip": "^1.1.8",
     "@stripe/react-stripe-js": "^3.10.0",
     "@stripe/stripe-js": "^5.2.0",
+    "@supabase/supabase-js": "^2.45.0",
     "@tanstack/react-query": "^5.84.1",
     "@tanstack/react-router": "^1.170.0",
     "@tanstack/react-router-ssr-query": "1.167.3",
@@ -62,6 +66,7 @@
     "lucide-react": "^0.475.0",
     "moment": "^2.31.0",
     "next-themes": "^0.4.4",
+    "qrcode": "^1.5.4",
     "react": "^19.1.0",
     "react-day-picker": "^8.10.1",
     "react-dom": "^19.1.0",
@@ -70,7 +75,6 @@
     "react-leaflet": "^5.0.0",
     "react-markdown": "^9.0.1",
     "react-quill-new": "^3.8.3",
-    "qrcode": "^1.5.4",
     "react-resizable-panels": "^2.1.7",
     "recharts": "^2.15.4",
     "sonner": "^2.0.1",
@@ -78,20 +82,20 @@
     "tailwindcss-animate": "^1.0.7",
     "three": "^0.171.0",
     "vaul": "^1.1.2",
-    "zod": "~4.6.7",
-    "@supabase/supabase-js": "^2.45.0",
-    "xlsx": "^0.18.5"
+    "xlsx": "^0.18.5",
+    "zod": "~4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^9.19.0",
     "@vitejs/plugin-react": "^6.0.5",
     "autoprefixer": "^10.4.20",
+    "c8": "^12.0.0",
     "eslint": "^9.19.0",
     "eslint-plugin-react-hooks": "^5.0.0",
     "globals": "^15.14.0",
+    "nitro": "3.0.261211-rc",
     "postcss": "^8.5.3",
     "tailwindcss": "^3.4.17",
-    "vite": "^8.2.4",
-    "nitro": "3.0.261211-rc"
+    "vite": "^8.2.4"
   }
 }

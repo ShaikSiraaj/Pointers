@@ -52,6 +52,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       phone: z.string().max(40).optional(),
       language: z.string().max(30).optional(),
       source: z.string().max(60).optional(),
+      source: z.string().max(60).optional(),
     })
   )
   .handler(async ({ data, context }) => {
@@ -94,6 +95,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
     const category = categories.find((c) => c.name === data.category);
     const reference = makeReference();
 
+    const acknowledgedAt = new Date().toISOString();
     await sr.entities.Feedback.create({
       organization_id: org.id,
       reference,
@@ -112,6 +114,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       status: "pending",
       visibility: category?.sensitive ? "restricted" : "standard",
       submitted_at: new Date().toISOString(),
+      acknowledged_at: acknowledgedAt,
       created_by_name: data.is_anonymous ? "Anonymous" : data.name || "Public form",
     });
 
@@ -126,7 +129,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       severity: "info",
     });
 
-    return { reference };
+    return { reference, acknowledged: true, acknowledged_at: acknowledgedAt };
   });
 
 export const trackFeedback = createServerFn({ method: "POST" })
