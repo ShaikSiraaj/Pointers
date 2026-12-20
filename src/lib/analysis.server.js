@@ -13,6 +13,7 @@ import {
   priorityBreakdown,
   staffEmails,
 } from "@/lib/workspace-core";
+import { detectCategoryStoreSpike } from "@/lib/spike-detection";
 
 const ANALYSIS_PROMPT_VERSION = "feedback360-analysis-v2";
 const SEVERITY_ORDER = ["Low", "Medium", "High", "Critical"];
@@ -744,16 +745,15 @@ export async function detectEmergingForOrg(db, { org, actor, locationId }) {
       const current = items.filter((f) => now - new Date(f.submitted_at || f.created_date).getTime() <= 7 * 86400000);
       if (current.length < 3) continue;
 
-      const previousWeeks = [1, 2, 3, 4].map((w) =>
-        items.filter((f) => {
-          const age = now - new Date(f.submitted_at || f.created_date).getTime();
-          return age > w * 7 * 86400000 && age <= (w + 1) * 7 * 86400000;
-        }).length
-      );
-      const baseline = previousWeeks.reduce((a, b) => a + b, 0) / previousWeeks.length;
-      const ratio = baseline > 0 ? current.length / baseline : current.length;
-      if (baseline > 0 && ratio < multiplier) continue;
-      if (baseline === 0 && current.length < 4) continue;
+      const spike = detectCategoryStoreSpike({
+        records: items,
+        category: categoryName,
+        storeId: location.id,
+        today: new Date(now),
+      });
+      const baseline = spike.fourteenDayAverage;
+      const ratio = spike.ratio;
+      if (!spike.flagged) continue;
 
       const category = categories.find((c) => c.name === categoryName);
       const evidence = current.slice(0, 8);

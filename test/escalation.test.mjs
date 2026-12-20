@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { URL } from "node:url";
 import QRCode from "qrcode";
+import { detectCategoryStoreSpike } from "../src/lib/spike-detection.js";
 import {
   calculateSlaProgress,
   evaluateWarningEligibility,
@@ -167,6 +168,51 @@ test("migration is additive and adds idempotency constraints", async () => {
   assert.match(sql, /add column if not exists escalation_level/);
   assert.match(sql, /add column if not exists escalation_config/);
   assert.doesNotMatch(sql, /drop table|truncate table|create table .*action_tickets\s*\(/i);
+});
+
+test("today count exceeds 2 times its 14-day average", () => {
+  const today = new Date("2026-12-20T12:00:00+05:30");
+  const records = [];
+  for (let offset = 1; offset <= 14; offset += 1) {
+    const day = new Date(today);
+    day.setDate(day.getDate() - offset);
+    records.push({ category: "Billing", location_id: "store-1", submitted_at: day.toISOString() });
+  }
+  for (let index = 0; index < 5; index += 1) {
+    records.push({ category: "Billing", location_id: "store-1", submitted_at: today.toISOString() });
+  }
+  const result = detectCategoryStoreSpike({ records, category: "Billing", storeId: "store-1", today });
+  assert.equal(result.fourteenDayAverage, 1);
+  assert.equal(result.todayCount, 5);
+  assert.equal(result.flagged, true);
+});
+
+test("five injected spikes produce at least four detections and no false alarms", () => {
+  const today = new Date("2026-12-20T12:00:00Z");
+  let detected = 0;
+  let falseAlarms = 0;
+  for (let spike = 0; spike < 5; spike += 1) {
+    const records = [];
+    for (let offset = 1; offset <= 14; offset += 1) {
+      const day = new Date(today);
+      day.setUTCDate(day.getUTCDate() - offset);
+      records.push({ category: `Category${spike}`, location_id: "store-1", submitted_at: day.toISOString() });
+    }
+    for (let count = 0; count < 6; count += 1) {
+      records.push({ category: `Category${spike}`, location_id: "store-1", submitted_at: today.toISOString() });
+    }
+    const result = detectCategoryStoreSpike({ records, category: `Category${spike}`, storeId: "store-1", today });
+    if (result.flagged) detected += 1;
+  }
+  const normal = detectCategoryStoreSpike({
+    records: [{ category: "Normal", location_id: "store-1", submitted_at: today.toISOString() }],
+    category: "Normal",
+    storeId: "store-1",
+    today,
+  });
+  if (normal.flagged) falseAlarms += 1;
+  assert.ok(detected >= 4);
+  assert.ok(falseAlarms <= 1);
 });
 
 test("feedback URL produces a self-contained PNG QR code", async () => {

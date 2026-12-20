@@ -92,6 +92,9 @@ export function useWorkspace() {
 export const ROLE_LABELS = {
   org_admin: "Organization Admin",
   manager: "Manager",
+  store_manager: "Store Manager",
+  store_staff: "Store Staff",
+  regional_manager: "Regional Manager",
   department_owner: "Department Owner",
   submitter: "Feedback Submitter",
   super_admin: "Platform Super Admin",

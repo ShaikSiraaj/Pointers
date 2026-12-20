@@ -9,7 +9,7 @@ Commands used: `npm test`, `npm run test:coverage`, `npm run evaluate`, `npm run
 
 ---
 
-## R1 — Feedback ingestion and manager action board (10) — 
+## R1 — Feedback ingestion and manager action board (10)
 
 | Done-when | Status | Files | Tests | Screenshot |
 | --- | --- | --- | --- | --- |
@@ -23,7 +23,7 @@ Commands used: `npm test`, `npm run test:coverage`, `npm run evaluate`, `npm run
 
 Terminal evidence: `01-unit-tests.png`.
 
-## R2 — Multilingual classification with measured accuracy (9) — 
+## R2 — Multilingual classification with measured accuracy (9)
 
 | Done-when | Status | Files | Tests | Screenshot |
 | --- | --- | --- | --- | --- |
@@ -36,7 +36,7 @@ Terminal evidence: `01-unit-tests.png`.
 hand-written sentences category accuracy is 82.8% and severity accuracy is 62.1%. The in-app analysis still uses the LLM;
 `text-classifier.js` is the measured offline method.
 
-## R3 — Early-warning detection (7) — 
+## R3 — Early-warning detection (7)
 
 | Done-when | Status | Files | Tests | Screenshot |
 | --- | --- | --- | --- | --- |

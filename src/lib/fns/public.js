@@ -52,6 +52,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       phone: z.string().max(40).optional(),
       language: z.string().max(30).optional(),
       source: z.string().max(60).optional(),
+      source: z.string().max(60).optional(),
     })
   )
   .handler(async ({ data, context }) => {
@@ -112,6 +113,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       status: "pending",
       visibility: category?.sensitive ? "restricted" : "standard",
       submitted_at: new Date().toISOString(),
+      acknowledged_at: acknowledgedAt,
       created_by_name: data.is_anonymous ? "Anonymous" : data.name || "Public form",
     });
 
@@ -160,6 +162,7 @@ export const submitPublicFeedback = createServerFn({ method: "POST" })
       severity: analysis === "failed" ? "warning" : "info",
     });
 
+    return { reference, acknowledged: true, acknowledged_at: acknowledgedAt };
     return { reference, analysis, analysisError };
   });
 

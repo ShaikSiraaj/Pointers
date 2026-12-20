@@ -220,7 +220,7 @@ function UsersPage() {
               <div className="space-y-1">
                 <Label className="text-xs">Role</Label>
                 <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="h-9 w-full rounded-lg border border-border bg-background px-2 text-sm">
-                  {["org_admin", "manager", "department_owner", "submitter"].map((role) => (
+                  {["org_admin", "regional_manager", "store_manager", "store_staff", "manager", "department_owner", "submitter"].map((role) => (
                     <option key={role} value={role}>{ROLE_LABELS[role]}</option>
                   ))}
                 </select>

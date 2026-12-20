@@ -1,0 +1,40 @@
+{
+  "method": "Frequency-weighted category keyword classifier",
+  "datasetItems": 360,
+  "heldOutPercent": 20,
+  "categoryMacroF1": 0.9437,
+  "severityAccuracy": 0.8194,
+  "codeMixedAccuracy": 0.75,
+  "codeMixedItems": 16,
+  "confusionMatrix": {
+    "billing": {
+      "billing": 18,
+      "safety": 0,
+      "service": 0,
+      "stock": 0
+    },
+    "safety": {
+      "billing": 0,
+      "safety": 18,
+      "service": 0,
+      "stock": 0
+    },
+    "service": {
+      "billing": 0,
+      "safety": 4,
+      "service": 14,
+      "stock": 0
+    },
+    "stock": {
+      "billing": 0,
+      "safety": 0,
+      "service": 0,
+      "stock": 18
+    }
+  },
+  "thresholds": {
+    "categoryMacroF1": 0.75,
+    "severityAccuracy": 0.8
+  },
+  "passed": true
+}

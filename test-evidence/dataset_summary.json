@@ -1,0 +1,16 @@
+{
+  "items": 360,
+  "languages": [
+    "English",
+    "Telugu",
+    "Hindi",
+    "Code-mixed"
+  ],
+  "categories": [
+    "billing",
+    "stock",
+    "service",
+    "safety"
+  ],
+  "heldOutPercent": 20
+}

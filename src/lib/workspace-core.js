@@ -75,6 +75,23 @@ export async function notifyStaff(db, { orgId, emails, type, title, message, lin
       severity,
     }))
   ).catch(() => null);
+
+  const alertWebhook = process.env.ALERT_WEBHOOK_URL;
+  if (alertWebhook) {
+    await fetch(alertWebhook, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        organizationId: orgId,
+        recipients: unique,
+        type,
+        title,
+        message,
+        link: link || "",
+        severity,
+      }),
+    }).catch(() => null);
+  }
 }
 
 export async function staffEmails(db, orgId, roles = ["org_admin", "manager"]) {

@@ -196,6 +196,7 @@ export const COLUMNS = {
     "updated_date"
   ],
   "feedback": [
+    "acknowledged_at",
     "actionable",
     "ai_model",
     "analysis_error",
