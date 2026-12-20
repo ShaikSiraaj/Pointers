@@ -669,10 +669,42 @@ npm start        # node --env-file=.env .output/server/index.mjs
 | `npm run build` | Production build (Nitro output) |
 | `npm start` | Run the built server with `.env` |
 | `npm test` | Run the unit tests (`node --test test/*.test.mjs`) |
+| `npm run test:coverage` | Run tests and require at least 60% line coverage |
+| `npm run test:integration` | Run the public-route HTTP integration smoke test |
+| `npm run benchmark` | Classify 1,000 synthetic items and enforce the 60-second budget |
+| `npm run setup` | Copy the env template (if needed), install dependencies, and start development |
 | `npm run lint` / `lint:fix` | ESLint |
 | `npm run import-data` | Import exported data into Supabase |
 
 ---
+
+### Phase-2 one-command/container options
+
+For the local start script:
+
+```bash
+npm run setup
+```
+
+The script creates `.env` from `feedback360.env.example` when `.env` is absent, runs `npm ci`, and starts Vite.
+Fill in real Supabase and optional provider values before using authenticated or live-provider flows.
+
+With Docker Engine and Docker Compose installed:
+
+```bash
+docker compose up --build
+```
+
+Compose uses `feedback360.env.example` for the application container; replace placeholder values with deployment/test values.
+
+Phase-2 evidence commands:
+
+```bash
+npm run benchmark
+npm test
+npm run test:coverage
+npm run test:integration
+```
 
 ## 15. Environment variables
 
